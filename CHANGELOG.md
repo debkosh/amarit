@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.13.0
+
+- **`amarit job -timeout D`** stops a job still running D after it started,
+  SIGTERM to its process group and SIGKILL 10 s later, as `amarit stop`
+  does. The log's last line is `amarit job N: timed out after D`, `amarit
+  wait` exits 124 as timeout(1) does, and `amarit jobs` shows the limit
+  next to the running time. A test run whose `adb` call never returned held
+  two emulators for 7 hours; nothing bounded it.
+
 ## v0.12.0 and flatpak/v0.12.0
 
 - **Module path `github.com/debkosh/amarit`** (and `github.com/debkosh/amarit/flatpak`):
