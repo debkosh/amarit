@@ -108,7 +108,7 @@ default. [Self-updating programs](#self-updating-programs) below has more.
 |---|---|
 | `amarit run [-name N] <cmd> [args...]` | keep a command running (also `-instances N`, `-restart on-failure`, `-dir D`, `-env-file F`) |
 | `amarit ls` | list every program with its state, pid and restart count |
-| `amarit job [-name N] [-log F] -- <cmd> [args...]` | run a command once, off this shell: a build, a test run (also `-dir D`, `-env-file F`) |
+| `amarit job [-name N] [-log F] -- <cmd> [args...]` | run a command once, off this shell: a build, a test run (also `-dir D`, `-env-file F`, `-timeout D`) |
 | `amarit jobs` | list the jobs running now |
 | `amarit logs [-f] <name>` | show its output; `-f` follows |
 | `amarit restart <name\|glob> [-rolling]` | restart now; `-rolling` does one copy at a time |

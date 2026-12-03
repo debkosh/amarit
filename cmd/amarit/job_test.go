@@ -158,3 +158,41 @@ func TestJobWait(t *testing.T) {
 		t.Fatalf("wait on an ended job: %v %q", err, out)
 	}
 }
+
+// A job past its -timeout is stopped; its log and amarit wait say so, and
+// wait exits 124 as timeout(1) does.
+func TestJobTimeout(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	bin := buildAmarit(t, dir)
+	logFile := filepath.Join(dir, "hang.log")
+	amaritCmd(t, bin, home, "job", "-name", "hang", "-timeout", "1s", "-log", logFile, "--", "/bin/sh", "-c", "sleep 60 & wait")
+	if out := amaritCmd(t, bin, home, "jobs"); !strings.Contains(out, " of 1s") {
+		t.Fatalf("jobs does not show the timeout: %q", out)
+	}
+	start := time.Now()
+	cmd := exec.Command(bin, "wait", "hang")
+	cmd.Env = append(os.Environ(), "AMARIT_HOME="+home)
+	out, err := cmd.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 124 || !strings.Contains(string(out), "timed out after 1s") {
+		t.Fatalf("wait: %v %q", err, out)
+	}
+	if took := time.Since(start); took > 8*time.Second {
+		t.Fatalf("the timeout took %v", took)
+	}
+	if b, _ := os.ReadFile(logFile); !strings.Contains(string(b), "amarit job hang: timed out after 1s") {
+		t.Fatalf("log: %q", b)
+	}
+}
+
+func TestShortDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		4 * time.Hour: "4h", 30 * time.Minute: "30m", 90 * time.Minute: "1h30m",
+		10 * time.Second: "10s", 90 * time.Second: "1m30s",
+	} {
+		if got := shortDuration(d); got != want {
+			t.Errorf("shortDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}

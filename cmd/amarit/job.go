@@ -35,18 +35,20 @@ import (
 // amarit knows a job only while it runs: its record and, without -log, its
 // output live in ~/.amarit/jobs/ until it ends, and then go. With -log the
 // output is appended to that file, the caller's, and the keeper ends it with
-// a line saying how the job ended.
+// a line saying how the job ended. With -timeout the keeper stops a job
+// that runs longer, so a hang cannot hold what it holds for good.
 type job struct {
-	Name    string    `json:"name"`
-	Command string    `json:"command"`
-	Args    []string  `json:"args,omitempty"`
-	Dir     string    `json:"dir"`
-	EnvFile string    `json:"env_file,omitempty"`
-	Log     string    `json:"log"` // where the output goes
-	Started time.Time `json:"started"`
-	Keeper  int       `json:"keeper,omitempty"` // the keeper's pid
-	PID     int       `json:"pid,omitempty"`    // the command's pid, its process group
-	Error   string    `json:"error,omitempty"`  // why it could not start, for startJob to say
+	Name    string        `json:"name"`
+	Command string        `json:"command"`
+	Args    []string      `json:"args,omitempty"`
+	Dir     string        `json:"dir"`
+	EnvFile string        `json:"env_file,omitempty"`
+	Log     string        `json:"log"` // where the output goes
+	Started time.Time     `json:"started"`
+	Timeout time.Duration `json:"timeout,omitempty"`
+	Keeper  int           `json:"keeper,omitempty"` // the keeper's pid
+	PID     int           `json:"pid,omitempty"`    // the command's pid, its process group
+	Error   string        `json:"error,omitempty"`  // why it could not start, for startJob to say
 }
 
 var jobNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -139,11 +141,15 @@ func startJob(args []string) error {
 	dir := fs.String("dir", "", "working directory (default: this one)")
 	envFile := fs.String("env-file", "", "file of KEY=VALUE lines added to the environment")
 	logFile := fs.String("log", "", "append the output to this file, and a last line saying how the job ended")
+	timeout := fs.Duration("timeout", 0, "stop the job if it runs longer than this, e.g. 2h")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: amarit job [-name N] [-dir D] [-env-file F] [-log F] [--] <command> [args...]")
+		fmt.Fprintln(os.Stderr, "usage: amarit job [-name N] [-dir D] [-env-file F] [-log F] [-timeout D] [--] <command> [args...]")
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *timeout < 0 {
+		return errors.New("-timeout must be positive")
 	}
 	if fs.NArg() == 0 {
 		fs.Usage()
@@ -184,7 +190,7 @@ func startJob(args []string) error {
 	if _, err := readJob(*name); err == nil {
 		return fmt.Errorf("job %s is running", *name)
 	}
-	j := job{Name: *name, Command: bin, Args: fs.Args()[1:], Dir: *dir, EnvFile: *envFile, Log: *logFile, Started: now}
+	j := job{Name: *name, Command: bin, Args: fs.Args()[1:], Dir: *dir, EnvFile: *envFile, Log: *logFile, Started: now, Timeout: *timeout}
 	if j.Log == "" {
 		j.Log = ownLog(j.Name)
 		os.Remove(j.Log)
@@ -282,7 +288,21 @@ func keepJob(args []string) error {
 			syscall.Kill(-j.PID, s.(syscall.Signal))
 		}
 	}()
-	end := ended(cmd.Wait())
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	var limit <-chan time.Time
+	if j.Timeout > 0 {
+		limit = time.After(time.Until(j.Started.Add(j.Timeout)))
+	}
+	var end string
+	select {
+	case err := <-done:
+		end = ended(err)
+	case <-limit:
+		killGroup(j.PID, stopGrace)
+		<-done
+		end = "timed out after " + shortDuration(j.Timeout)
+	}
 	if j.Log != ownLog(j.Name) {
 		fmt.Fprintf(log, "amarit job %s: %s\n", j.Name, end)
 	}
@@ -350,6 +370,8 @@ func waitJob(args []string) error {
 	switch {
 	case strings.HasPrefix(end, "exit "):
 		code, _ = strconv.Atoi(strings.TrimPrefix(end, "exit "))
+	case strings.HasPrefix(end, "timed out"):
+		code = 124 // as timeout(1) exits
 	case strings.HasPrefix(end, "killed: "):
 		code = 128 + signalNumber(strings.TrimPrefix(end, "killed: "))
 	default:
@@ -393,15 +415,36 @@ func stopJob(name string, grace time.Duration) error {
 	if !j.running() {
 		return fmt.Errorf("no job named %s running", name)
 	}
-	syscall.Kill(-j.PID, syscall.SIGTERM)
+	return killGroup(j.PID, grace)
+}
+
+// stopGrace is how long a timed-out job has after SIGTERM, as amarit stop gives.
+const stopGrace = 10 * time.Second
+
+// killGroup sends SIGTERM to the process group pgid, and SIGKILL to what is
+// left after grace.
+func killGroup(pgid int, grace time.Duration) error {
+	syscall.Kill(-pgid, syscall.SIGTERM)
 	deadline := time.Now().Add(grace)
 	for time.Now().Before(deadline) {
-		if syscall.Kill(-j.PID, 0) != nil {
+		if syscall.Kill(-pgid, 0) != nil {
 			return nil
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	return syscall.Kill(-j.PID, syscall.SIGKILL)
+	return syscall.Kill(-pgid, syscall.SIGKILL)
+}
+
+// shortDuration drops the zero tail Duration.String gives: 4h, not 4h0m0s.
+func shortDuration(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }
 
 // jobLogPath is the log `amarit logs` shows for a running job.
@@ -422,7 +465,11 @@ func showJobs(args []string) error {
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "JOB\tPID\tRUNNING\tLOG\tCOMMAND")
 	for _, j := range jobs {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s %s\n", j.Name, j.PID, time.Since(j.Started).Round(time.Second), j.Log, filepath.Base(j.Command), strings.Join(j.Args, " "))
+		running := time.Since(j.Started).Round(time.Second).String()
+		if j.Timeout > 0 {
+			running += " of " + shortDuration(j.Timeout)
+		}
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s %s\n", j.Name, j.PID, running, j.Log, filepath.Base(j.Command), strings.Join(j.Args, " "))
 	}
 	return w.Flush()
 }

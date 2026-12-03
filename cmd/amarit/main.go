@@ -122,11 +122,12 @@ keep it alive (this machine):
                                    -instances N runs N copies named <name>@1..N; refuses a
                                    program launchd or systemd already runs unless -force
   amarit ls                        every unit, its state, pid, restarts
-  amarit job [-name N] [-dir D] [-env-file F] [-log F] [--] <command> [args...]
+  amarit job [-name N] [-dir D] [-env-file F] [-log F] [-timeout D] [--] <command> [args...]
                                    run a command once, off this shell: never restarted, not by
                                    a daemon restart, an update or a reboot; -log F appends its
-                                   output and a last "amarit job N: exit 0" line to F; amarit
-                                   forgets the job once it ends
+                                   output and a last "amarit job N: exit 0" line to F; -timeout D
+                                   stops it after D (wait exits 124); amarit forgets the job
+                                   once it ends
   amarit jobs                      the jobs running now; amarit logs and stop take a job's name
   amarit wait <job>                wait for a running job to end, and exit with its code
   amarit logs [-f] <unit>[@<i>]    a unit's output, or one instance's

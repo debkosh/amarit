@@ -53,7 +53,7 @@ A unit is kept running, and comes back after a daemon restart or a reboot.
 A command meant to run once, a build or a test run, is a job:
 
 ```sh
-amarit job [-name N] [-dir D] [-env-file F] [-log F] [--] <command> [args...]
+amarit job [-name N] [-dir D] [-env-file F] [-log F] [-timeout D] [--] <command> [args...]
 ```
 
 - It runs once and nothing starts it again: not a daemon restart, an update
@@ -74,6 +74,12 @@ amarit job [-name N] [-dir D] [-env-file F] [-log F] [--] <command> [args...]
 - `-log F` appends the output to F and, at the end, one line saying how it
   ended: `amarit job N: exit 3`, `amarit job N: killed: terminated`. A job
   without `-log` has its output in `~/.amarit/jobs/N.log` while it runs.
+- `-timeout D` (`90m`, `2h`) stops a job still running D after it started,
+  as `amarit stop` does, so a command that hangs cannot hold what it holds
+  for good. Its last line is `amarit job N: timed out after 2h`, `amarit
+  wait` exits 124 as timeout(1) does, and `amarit jobs` shows the limit
+  (`12m3s of 2h`). Whether a quiet job is stuck is the caller's call, not
+  amarit's: it only keeps the limit it was given.
 - amarit forgets a job once it ends: its record, and its log when it had no
   `-log`, go. A job a reboot ended leaves a `-log` file with no last line,
   and the next `amarit jobs` forgets it.
