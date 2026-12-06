@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.0
+
+- **`amarit release -target` and `amarit publish -target`** release only the
+  targets named, repeatable, so one platform can ship before another. A
+  version already in the manifest keeps its other targets' assets: before,
+  every run needed a file for every target and replaced the version's whole
+  asset list, so a Dev build couldn't go out for Android while the Mac's
+  build was still being checked.
+
 ## v0.13.0
 
 - **`amarit job -timeout D`** stops a job still running D after it started,
