@@ -129,3 +129,49 @@ func TestReleaseAndroid(t *testing.T) {
 		t.Fatal("the old stable release must stay")
 	}
 }
+
+// -target releases one platform of a version; a later run for another
+// target of the same version keeps the first one's asset.
+func TestReleaseOneTargetAtATime(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "amarit.json")
+	os.WriteFile(cfg, []byte(`{"project":"app","releases":"https://h/releases.json",
+		"release":{"targets":["darwin/arm64","android"],"asset":"app-{version}-{os}-{arch}.zip"}}`), 0o644)
+	dist := filepath.Join(dir, "dist")
+	os.MkdirAll(dist, 0o755)
+	os.WriteFile(filepath.Join(dist, "app-1.0.0-android-.zip"), []byte("apk"), 0o644)
+	out := filepath.Join(dist, "releases.json")
+	base := []string{"-config", cfg, "-version", "1.0.0", "-dist", dist, "-out", out, "-channel", "dev"}
+
+	if err := release(append(base, "-target", "linux/amd64")); err == nil {
+		t.Fatal("a target outside release.targets must be refused")
+	}
+	if err := release(base); err == nil {
+		t.Fatal("without -target every target's file is needed")
+	}
+	if err := release(append(base, "-target", "android", "-version-code", "7")); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(out)
+	m, _ := amarit.ParseManifest(raw)
+	if _, _, _, ok := m.Lookup("dev", "darwin/arm64"); ok {
+		t.Fatal("darwin/arm64 was not released yet")
+	}
+	if v, _, a, ok := m.Lookup("dev", "android"); !ok || v != "1.0.0" || a.VersionCode != 7 {
+		t.Fatalf("dev/android = %s %+v %v", v, a, ok)
+	}
+
+	// The Mac's run needs no -version-code: android is not among its targets.
+	os.WriteFile(filepath.Join(dist, "app-1.0.0-darwin-arm64.zip"), []byte("mac"), 0o644)
+	if err := release(append(base, "-target", "darwin/arm64")); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = os.ReadFile(out)
+	m, _ = amarit.ParseManifest(raw)
+	if _, _, a, ok := m.Lookup("dev", "darwin/arm64"); !ok || a.Size != 3 {
+		t.Fatalf("dev/darwin = %+v %v", a, ok)
+	}
+	if _, _, a, ok := m.Lookup("dev", "android"); !ok || a.VersionCode != 7 || a.Size != 3 {
+		t.Fatalf("the android asset must stay: %+v %v", a, ok)
+	}
+}

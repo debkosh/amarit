@@ -153,6 +153,8 @@ keep it current (release side):
   amarit release [-config amarit.json] -version X -dist DIR      write releases.json for the assets in DIR
                  [-channel C] [-out FILE] [-expires D]           merged into FILE when it already exists
                  [-version-code N]                               the APK versionCode; required for the android target
+                 [-target OS/ARCH ...]                           only these targets of release.targets; the version's
+                                                                 other targets keep the assets they have
                  [-asset PATTERN] [-url PATTERN] [-prune]        this run's patterns over release.asset and release.url;
                                                                  -prune drops the release the channel pointed at until
                                                                  now, unless another channel still points at it
@@ -233,9 +235,18 @@ type releaseRun struct {
 	expires                                                    *time.Duration
 	versionCode                                                *int
 	prune                                                      *bool
+	targets                                                    *targetList
 }
 
+// targetList is -target, given once per target.
+type targetList []string
+
+func (l *targetList) String() string     { return strings.Join(*l, ",") }
+func (l *targetList) Set(v string) error { *l = append(*l, v); return nil }
+
 func releaseFlags(fs *flag.FlagSet, out string) *releaseRun {
+	targets := &targetList{}
+	fs.Var(targets, "target", "release only this target of release.targets (repeatable); the version's other targets keep their assets")
 	return &releaseRun{
 		config:       fs.String("config", "amarit.json", "project configuration"),
 		version:      fs.String("version", "", "version being released"),
@@ -247,6 +258,7 @@ func releaseFlags(fs *flag.FlagSet, out string) *releaseRun {
 		assetPattern: fs.String("asset", "", "asset name pattern for this run, over release.asset"),
 		urlFlag:      fs.String("url", "", "download URL pattern for this run, over release.url"),
 		prune:        fs.Bool("prune", false, "drop the release this channel pointed at until now, unless another channel still does"),
+		targets:      targets,
 	}
 }
 
@@ -289,7 +301,16 @@ func (r *releaseRun) write(defaultURL string) (*released, error) {
 		urlPattern = "{asset}"
 	}
 	v := strings.TrimPrefix(*r.version, "v")
-	for _, target := range c.Release.Targets {
+	targets := c.Release.Targets
+	if len(*r.targets) > 0 {
+		for _, target := range *r.targets {
+			if !slices.Contains(c.Release.Targets, target) {
+				return nil, fmt.Errorf("-target %s: not in %s's release.targets %v", target, *r.config, c.Release.Targets)
+			}
+		}
+		targets = *r.targets
+	}
+	for _, target := range targets {
 		if target == "android" && *r.versionCode <= 0 {
 			return nil, fmt.Errorf("the android target needs -version-code")
 		}
@@ -317,9 +338,14 @@ func (r *releaseRun) write(defaultURL string) (*released, error) {
 		m.MinVersion = c.Release.MinVersion
 	}
 
+	// A run that releases some targets of a version already in the manifest
+	// keeps the others' assets: one platform can go out before another.
 	assets := map[string]amarit.Asset{}
+	if len(*r.targets) > 0 {
+		maps.Copy(assets, m.Releases[v].Assets)
+	}
 	files := map[string]string{}
-	for _, target := range c.Release.Targets {
+	for _, target := range targets {
 		goos, goarch, _ := strings.Cut(target, "/")
 		fill := strings.NewReplacer("{version}", v, "{os}", goos, "{arch}", goarch)
 		name := fill.Replace(*r.assetPattern)

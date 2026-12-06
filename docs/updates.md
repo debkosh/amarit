@@ -279,6 +279,14 @@ the publish before anything is uploaded. Run one publish at a time (a CI
 concurrency group): two at once each merge into the manifest they fetched,
 and the later upload loses the other's version.
 
+One platform can go out before another. `-target darwin/arm64`, repeatable,
+releases only the targets named, which must be in `release.targets`; a
+version already in the manifest keeps its other targets' assets, so a later
+run with `-target android` for the same version adds the APK beside the Mac's
+zip. A copy whose target the channel's version has no asset for yet is not
+offered an update and stays on the version it runs. `-version-code` is
+needed only when `android` is among the run's targets.
+
 A stable release keeps its own numbered release with its notes, and
 publishes into the same manifest. With `release.url` in `amarit.json`
 naming the numbered release (`.../download/v{version}/{asset}`), the assets
