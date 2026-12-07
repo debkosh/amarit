@@ -95,8 +95,7 @@ type Source struct {
 	mu       sync.Mutex
 	heard    map[string]string // the last UpdateAvailable: running-commit, local-commit, remote-commit
 	progress chan progress     // the running Fetch's, or nil
-	closed   bool
-	desk     dbus.BusObject // the Notification portal, once Present has run
+	desk     dbus.BusObject    // the Notification portal, once Present has run
 }
 
 type progress struct {
@@ -135,9 +134,6 @@ func New(opts Options) (*Source, error) {
 
 // Close ends the monitor and the connection.
 func (s *Source) Close() error {
-	s.mu.Lock()
-	s.closed = true
-	s.mu.Unlock()
 	s.monitor.Call(monitorIface+".Close", 0)
 	return s.conn.Close()
 }
