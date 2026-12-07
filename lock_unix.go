@@ -11,24 +11,21 @@ import (
 // The lock lives on the descriptor, so it ends with the process, exec
 // included; a process that dies mid-update cannot leave it behind.
 func lockFile(path string) (func(), error) {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-		f.Close()
-		return nil, err
-	}
-	return func() { f.Close() }, nil
+	unlock, _, err := flock(path, syscall.LOCK_EX)
+	return unlock, err
 }
 
 // tryLockFile takes the lock on path when nobody holds it.
 func tryLockFile(path string) (func(), bool, error) {
+	return flock(path, syscall.LOCK_EX|syscall.LOCK_NB)
+}
+
+func flock(path string, how int) (func(), bool, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		return nil, false, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
 		f.Close()
 		if err == syscall.EWOULDBLOCK {
 			return nil, false, nil
