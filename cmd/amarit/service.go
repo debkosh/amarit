@@ -124,6 +124,7 @@ func installLaunchAgent(self string, base amarit.Base) error {
 	}
 	dom := "gui/" + uid()
 	_ = exec.Command("launchctl", "bootout", dom+"/"+label).Run()
+	signalDaemon(base)
 	if out, err := exec.Command("launchctl", "bootstrap", dom, plist).CombinedOutput(); err != nil {
 		return fmt.Errorf("launchctl bootstrap: %v: %s", err, strings.TrimSpace(string(out)))
 	}
@@ -173,6 +174,7 @@ func installSystem(self string, base amarit.Base) error {
 			return err
 		}
 		_ = exec.Command("launchctl", "bootout", "system/"+lbl).Run()
+		signalDaemon(base)
 		if out, err := exec.Command("launchctl", "bootstrap", "system", plist).CombinedOutput(); err != nil {
 			return fmt.Errorf("launchctl bootstrap: %v: %s", err, strings.TrimSpace(string(out)))
 		}
@@ -182,6 +184,7 @@ func installSystem(self string, base amarit.Base) error {
 		if err := os.WriteFile("/etc/systemd/system/"+unit+".service", []byte(systemdSystemUnit(self, base, u)), 0o644); err != nil {
 			return err
 		}
+		signalDaemon(base)
 		for _, c := range [][]string{{"systemctl", "daemon-reload"}, {"systemctl", "enable", "--now", unit}} {
 			if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
 				return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
@@ -236,6 +239,7 @@ WantedBy=default.target
 	if err := os.WriteFile(filepath.Join(dir, "amarit.service"), []byte(body), 0o644); err != nil {
 		return err
 	}
+	signalDaemon(base)
 	for _, c := range [][]string{{"systemctl", "--user", "daemon-reload"}, {"systemctl", "--user", "enable", "--now", "amarit"}} {
 		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
 			return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
@@ -369,12 +373,20 @@ func uninstallSystem() error {
 }
 
 func stopDaemon(base amarit.Base) {
+	signalDaemon(base)
+	fmt.Println("daemon removed; units it started keep running until stopped by hand, their files stay in", base)
+}
+
+// signalDaemon stops whatever daemon holds base. Before an install it is a
+// detached one (`amarit run` starts one when none is there), which would
+// otherwise keep the base and leave the service's daemon exiting "already
+// running" in a loop; the new daemon adopts its units.
+func signalDaemon(base amarit.Base) {
 	if pid := base.DaemonPID(); pid != 0 {
 		if p, err := os.FindProcess(pid); err == nil {
 			_ = p.Signal(syscall.SIGTERM)
 		}
 	}
-	fmt.Println("daemon removed; units it started keep running until stopped by hand, their files stay in", base)
 }
 
 // run registers a binary as a unit and makes sure a daemon is there to run it.

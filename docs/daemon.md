@@ -168,6 +168,9 @@ unless `AMARIT_HOME` is set: sudo on macOS keeps the caller's `HOME`, and
 files as root. `amarit ls`'s first line, `daemon pid N <base>`, is how an
 installer finds out whether a daemon is there for the account it runs as.
 
+Installing over a detached daemon (one `amarit run` started) stops it
+first; the service's daemon adopts its units.
+
 **`amarit install`** without sudo takes what the account has: a LaunchAgent
 when launchd has a session for your uid, a systemd user unit when
 `systemctl --user` answers, with `loginctl enable-linger` attempted after it.
