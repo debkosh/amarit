@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.15.0
+
+- **`amarit install --system` as root installs a daemon that runs as root.**
+  With no `SUDO_USER` (or `SUDO_USER=root`) it used to refuse; now it writes
+  `/Library/LaunchDaemons/com.amarit.daemon.root.plist` or
+  `/etc/systemd/system/amarit-root.service`, with units in root's
+  `~/.amarit`. The label and unit are root's own, so it runs beside a user's
+  `--system` daemon. `sudo amarit install --system` from a user is unchanged.
+  `sudo -i` keeps `SUDO_USER`: from there it is `env -u SUDO_USER amarit
+  install --system`. The install warns when the binary or its directory can
+  be written by anyone but root.
+- **Every command run as root uses root's `~/.amarit`**, from the account
+  database, not `$HOME`, unless `AMARIT_HOME` is set. macOS sudo keeps the
+  caller's `HOME`, so `sudo amarit ls` read the caller's daemon and `sudo
+  amarit run` wrote root-owned files into the caller's home. `amarit ls` as
+  root now reports root's daemon.
+- **`amarit uninstall` as root removes the system daemon it names, and only
+  it**: the sudo user's, or root's own with no `SUDO_USER`. On Linux it now
+  removes the `amarit-<user>` unit too, which used to be done by hand.
+- **`amarit install` stops a detached daemon on the same base first.** It
+  kept the base, and the service's daemon exited "already running" in a
+  loop until it was killed by hand; the new daemon adopts its units.
+
 ## v0.14.0
 
 - **`amarit release -target` and `amarit publish -target`** release only the
