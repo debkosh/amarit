@@ -645,9 +645,14 @@ func (u *Updater) fetch(ctx context.Context, d *amarit.Decision) {
 		return
 	}
 	u.cfg.Logf("appupdate: %s is staged at %s", d.Version, staged)
+	u.ready(ctx, staged, d.Version)
+}
+
+// ready offers staged, the release of version, for Relaunch.
+func (u *Updater) ready(ctx context.Context, staged, version string) {
 	u.setFor(ctx, func(st *State) {
-		u.staged, u.stagedVersion = staged, d.Version
-		*st = State{Phase: Ready, Version: d.Version}
+		u.staged, u.stagedVersion = staged, version
+		*st = State{Phase: Ready, Version: version}
 	})
 }
 
@@ -688,10 +693,7 @@ func (u *Updater) checkSource(ctx context.Context, asked bool) {
 			}
 		})
 	case f.Ready || staged == f.ID:
-		u.setFor(ctx, func(st *State) {
-			u.staged, u.stagedVersion = f.ID, f.Version
-			*st = State{Phase: Ready, Version: f.Version}
-		})
+		u.ready(ctx, f.ID, f.Version)
 	case !asked && declined == f.ID:
 		u.cfg.Logf("appupdate: %s was cancelled; waiting for a check a person asks for", f.ID)
 	default:
@@ -731,10 +733,7 @@ func (u *Updater) fetchSource(ctx context.Context, f Found) {
 		return
 	}
 	u.cfg.Logf("appupdate: %s is installed; ready to relaunch", f.ID)
-	u.setFor(ctx, func(st *State) {
-		u.staged, u.stagedVersion = f.ID, f.Version
-		*st = State{Phase: Ready, Version: f.Version}
-	})
+	u.ready(ctx, f.ID, f.Version)
 }
 
 // kindOf is the kind of a failure, from amarit's errors, else fallback.
