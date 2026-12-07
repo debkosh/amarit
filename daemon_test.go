@@ -441,3 +441,22 @@ func runDaemon(t *testing.T, d *Daemon) {
 		stopAll(running)
 	})
 }
+
+func TestDefaultBase(t *testing.T) {
+	t.Setenv("HOME", "/home/caller")
+	root := func() string { return "/var/root" }
+	for _, c := range []struct {
+		euid       int
+		amaritHome string
+		want       Base
+	}{
+		{501, "", "/home/caller/.amarit"},
+		{0, "", "/var/root/.amarit"},      // sudo kept the caller's HOME
+		{0, "/srv/amarit", "/srv/amarit"}, // AMARIT_HOME still wins
+		{501, "/srv/amarit", "/srv/amarit"},
+	} {
+		if got := defaultBase(c.euid, c.amaritHome, root); got != c.want {
+			t.Errorf("euid %d, AMARIT_HOME %q: got %s, want %s", c.euid, c.amaritHome, got, c.want)
+		}
+	}
+}

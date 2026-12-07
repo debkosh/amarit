@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -122,13 +123,33 @@ type Status struct {
 // Base is the daemon's directory: units, run state and logs.
 type Base string
 
-// DefaultBase is ~/.amarit, or $AMARIT_HOME when set.
+// DefaultBase is ~/.amarit, or $AMARIT_HOME when set. Root's ~ is root's
+// home from the account database, not $HOME: sudo on macOS keeps the
+// caller's HOME, and `sudo amarit ls` must find root's daemon, not read or
+// write the caller's files as root.
 func DefaultBase() Base {
-	if p := os.Getenv("AMARIT_HOME"); p != "" {
-		return Base(p)
+	return defaultBase(os.Geteuid(), os.Getenv("AMARIT_HOME"), rootHome)
+}
+
+func defaultBase(euid int, amaritHome string, rootHome func() string) Base {
+	if amaritHome != "" {
+		return Base(amaritHome)
 	}
 	home, _ := os.UserHomeDir()
+	if euid == 0 {
+		if h := rootHome(); h != "" {
+			home = h
+		}
+	}
 	return Base(filepath.Join(home, ".amarit"))
+}
+
+func rootHome() string {
+	u, err := user.LookupId("0")
+	if err != nil {
+		return ""
+	}
+	return u.HomeDir
 }
 
 func (b Base) units() string   { return filepath.Join(string(b), "units") }
