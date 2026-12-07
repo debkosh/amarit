@@ -185,10 +185,8 @@ func installSystem(self string, base amarit.Base) error {
 			return err
 		}
 		signalDaemon(base)
-		for _, c := range [][]string{{"systemctl", "daemon-reload"}, {"systemctl", "enable", "--now", unit}} {
-			if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
-				return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
-			}
+		if err := runAll([]string{"systemctl", "daemon-reload"}, []string{"systemctl", "enable", "--now", unit}); err != nil {
+			return err
 		}
 		fmt.Printf("installed %s.service running as %s (starts at boot); units in %s\n", unit, u.Username, base)
 	default:
@@ -240,10 +238,8 @@ WantedBy=default.target
 		return err
 	}
 	signalDaemon(base)
-	for _, c := range [][]string{{"systemctl", "--user", "daemon-reload"}, {"systemctl", "--user", "enable", "--now", "amarit"}} {
-		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
-			return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
-		}
+	if err := runAll([]string{"systemctl", "--user", "daemon-reload"}, []string{"systemctl", "--user", "enable", "--now", "amarit"}); err != nil {
+		return err
 	}
 	if u, err := user.Current(); err == nil {
 		if exec.Command("loginctl", "enable-linger", u.Username).Run() == nil {
@@ -253,6 +249,17 @@ WantedBy=default.target
 		}
 	}
 	fmt.Printf("installed amarit.service (systemd user unit); units in %s\n", base)
+	return nil
+}
+
+// runAll runs each command in turn and stops at the first that fails, with
+// its output in the error.
+func runAll(cmds ...[]string) error {
+	for _, c := range cmds {
+		if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+			return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
+		}
+	}
 	return nil
 }
 
