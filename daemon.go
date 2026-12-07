@@ -382,10 +382,8 @@ func processAlive(pid int) bool {
 func (u Unit) enabled() bool { return u.Enabled == nil || *u.Enabled }
 
 func (u Unit) wantsRestart(exitCode int, err error) bool {
-	for _, c := range u.NoRestartExit {
-		if c == exitCode {
-			return false
-		}
+	if slices.Contains(u.NoRestartExit, exitCode) {
+		return false
 	}
 	switch u.Restart {
 	case "never":
