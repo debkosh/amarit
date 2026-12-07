@@ -172,11 +172,17 @@ field is described in [docs/daemon.md](docs/daemon.md#units).
 | You ran | macOS | Linux | Survives a reboot with nobody logged in |
 |---|---|---|---|
 | `sudo amarit install --system` | LaunchDaemon | systemd system service | yes |
+| `amarit install --system` as root | LaunchDaemon `com.amarit.daemon.root` | `amarit-root.service` | yes |
 | `amarit install` (no sudo) | LaunchAgent | systemd user service plus linger | Linux: yes, when linger can be enabled. macOS: no, it starts at login |
 | neither, just `amarit run` | detached daemon | detached daemon | no: it survives closing the terminal, not a reboot |
 
-In every case the daemon and your programs run as you. The CLI talks to the
-daemon only through files in `~/.amarit`: there is no socket and no port.
+In every case the daemon and your programs run as you. Run as root itself,
+`amarit install --system` installs a daemon that runs as root, with its
+programs in root's `~/.amarit`, beside any user's: `sudo -i` and `sudo su`
+keep `SUDO_USER`, so from them it is `env -u SUDO_USER amarit install --system`.
+Every amarit command run as root, with or without sudo, works on root's
+daemon. The CLI talks to the daemon only through files in `~/.amarit`:
+there is no socket and no port.
 The full trust model, including what is written where and who owns each
 file, is in [docs/daemon.md](docs/daemon.md#who-runs-as-whom).
 
@@ -224,9 +230,8 @@ go install github.com/debkosh/amarit/cmd/amarit@latest                          
 ```
 
 To remove it, stop your programs (`amarit stop <name>`), run `amarit
-uninstall` (`sudo amarit uninstall` for a macOS `--system` install; on
-Linux, `sudo systemctl disable --now amarit-$USER` and delete its unit
-file), then delete the binary and `~/.amarit`.
+uninstall` (`sudo amarit uninstall` for a `--system` install; as root, it
+removes root's daemon and no user's), then delete the binary and `~/.amarit`.
 
 ## Status
 

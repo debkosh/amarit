@@ -107,8 +107,10 @@ way: it takes the next release, not the one it already is.
 ## Who runs as whom
 
 amarit grants no privilege you did not have. The daemon and every unit run
-as the user who installed it, never as root; root is used once, to register
-the daemon with the init system, and not again.
+as the user who installed it; root is used once, to register the daemon
+with the init system, and not again. The user may be root: root itself
+running `amarit install --system` gets a daemon of its own that runs as
+root (below).
 
 ```text
 init system: launchd / systemd                        runs as root
@@ -132,6 +134,8 @@ init system: launchd / systemd                        runs as root
 | macOS, `sudo amarit install --system` | `/Library/LaunchDaemons/com.amarit.daemon.plist`, `UserName=<you>` | root:wheel, 0644 | you | yes | only to remove the plist |
 | macOS, `amarit install` | `~/Library/LaunchAgents/com.amarit.daemon.plist` | you | you | no: starts at login. With no desktop session (SSH into a headless Mac) a detached daemon is started instead | no |
 | Linux, `sudo amarit install --system` | `/etc/systemd/system/amarit-<you>.service`, `User=<you>` | root, 0644 | you | yes | only to remove the unit |
+| macOS, `amarit install --system` as root | `/Library/LaunchDaemons/com.amarit.daemon.root.plist`, `UserName=root` | root:wheel, 0644 | root | yes | it is root's |
+| Linux, `amarit install --system` as root | `/etc/systemd/system/amarit-root.service`, `User=root` | root, 0644 | root | yes | it is root's |
 | Linux, `amarit install` | `~/.config/systemd/user/amarit.service`, then `loginctl enable-linger <you>` | you | you | yes if lingering could be enabled; else the daemon stops at logout and the command prints the `loginctl` line to run | no |
 | other | nothing: `install` refuses; `amarit run` starts a detached daemon | | you | no | no |
 
@@ -141,11 +145,28 @@ ran sudo, `HOME` and `AMARIT_HOME` pointing at that account's home, and
 `ProgramArguments` naming the amarit binary that ran the install, symlinks
 resolved (normally `~/go/bin/amarit`, owned by you). On Linux it writes the
 unit above with `User=`, the same two environment variables, `ExecStart=<that
-binary> daemon`, `Restart=always`, enabled for `multi-user.target`. It needs
-`SUDO_USER`: run as plain root, or with `SUDO_USER=root`, it refuses, because
-there is no user to name. `sudo amarit uninstall` removes the LaunchDaemon;
-on Linux the system unit is removed by hand today (`sudo systemctl disable
---now amarit-<you>`, then delete the file).
+binary> daemon`, `Restart=always`, enabled for `multi-user.target`. `sudo
+amarit uninstall` removes that LaunchDaemon or unit, and only that one.
+
+**`amarit install --system` as root.** With no `SUDO_USER` (or
+`SUDO_USER=root`) the account is root: the same files, for root, with
+root's home from the account database (`/var/root`, `/root`). The macOS
+label is `com.amarit.daemon.root`, so it sits beside a user's
+`com.amarit.daemon`; the Linux unit is `amarit-root`, beside
+`amarit-<you>`. `sudo -i` and `sudo su` keep `SUDO_USER` set, so from those
+shells it is `env -u SUDO_USER amarit install --system`. `amarit uninstall`
+as root (no `SUDO_USER`) removes root's daemon and leaves every user's.
+The install warns when the amarit binary or its directory can be written by
+anyone but root, since the root daemon runs it and updates it in place:
+install amarit to `/usr/local/bin` as root (the install script does) and
+check that directory is root's; on Intel Macs with Homebrew it often is not.
+
+**Root's base is root's home.** Every amarit command run as root (euid 0)
+uses root's `~/.amarit` from the account database, whatever `$HOME` says,
+unless `AMARIT_HOME` is set: sudo on macOS keeps the caller's `HOME`, and
+`sudo amarit ls` must report root's daemon, not read or write the caller's
+files as root. `amarit ls`'s first line, `daemon pid N <base>`, is how an
+installer finds out whether a daemon is there for the account it runs as.
 
 **`amarit install`** without sudo takes what the account has: a LaunchAgent
 when launchd has a session for your uid, a systemd user unit when
@@ -153,10 +174,9 @@ when launchd has a session for your uid, a systemd user unit when
 When neither is there, and when `amarit run` finds no daemon, it starts one
 detached in its own session: that survives the terminal, not a reboot.
 
-**Who the daemon runs as.** The installing user, in every form above.
-Nothing refuses a daemon started as root by hand today (`sudo amarit run`
-would create `/var/root/.amarit` and a detached root daemon); issue
-[#4](https://github.com/debkosh/amarit/issues/4) adds that guard.
+**Who the daemon runs as.** The installing user, in every form above, root
+included. `sudo amarit run` with no root daemon installed starts a detached
+one over root's `~/.amarit`.
 
 **Who units run as.** The daemon's user. A unit has no user field. Each
 unit starts in its own session, so its pid is its process-group id and a
@@ -176,10 +196,9 @@ are files you own, so the library swaps them without root. That is safe
 because the root-owned service file runs the user-writable binary *as you*.
 The user line is the whole guarantee: were `UserName` or `User=` missing,
 launchd or systemd would run a binary you can write as root, and anything
-running as you could become root. amarit always writes the line and refuses
-to install without a user to put in it; #4 adds the second check, a daemon
-that refuses uid 0 and a `status` that warns about a service file with no
-user.
+running as you could become root. amarit always writes the line. Root's own
+daemon is the one case where the line says root, and there the binary must
+be root's, which is what the install's warning checks.
 
 **What it implies.** Whoever can write `~/.amarit/units` can make any
 program run persistently as you, across reboots, without sudo. That is the

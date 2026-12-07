@@ -90,7 +90,7 @@ func scanLaunchd(dirs []string, binary string, args []string) []finding {
 				continue
 			}
 			jobLabel, program, jobArgs := plistProgram(data)
-			if jobLabel == label || !sameJob(program, jobArgs, binary, args) {
+			if jobLabel == label || jobLabel == rootLabel || !sameJob(program, jobArgs, binary, args) {
 				continue
 			}
 			domain, sudo := "gui/"+uid(), ""

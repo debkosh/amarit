@@ -20,7 +20,12 @@ import (
 	"github.com/debkosh/amarit"
 )
 
-const label = "com.amarit.daemon"
+// label is the launchd job of a daemon that runs as a user; rootLabel is the
+// one that runs as root, distinct so the two coexist on one machine.
+const (
+	label     = "com.amarit.daemon"
+	rootLabel = "com.amarit.daemon.root"
+)
 
 // amarit's own project configuration: what amarit.json at the repository
 // root says, repeated here. Go's embed cannot reach up to that file from
@@ -114,7 +119,7 @@ func installLaunchAgent(self string, base amarit.Base) error {
 		return err
 	}
 	plist := filepath.Join(dir, label+".plist")
-	if err := os.WriteFile(plist, []byte(plistFor(self, base, "")), 0o644); err != nil {
+	if err := os.WriteFile(plist, []byte(plistFor(label, self, base, "")), 0o644); err != nil {
 		return err
 	}
 	dom := "gui/" + uid()
@@ -126,35 +131,74 @@ func installLaunchAgent(self string, base amarit.Base) error {
 	return nil
 }
 
+// systemAccount is who a --system daemon runs as: the account that ran sudo,
+// or root itself when nobody did.
+func systemAccount() (*user.User, error) {
+	if name := os.Getenv("SUDO_USER"); name != "" && name != "root" {
+		return user.Lookup(name)
+	}
+	return user.LookupId("0")
+}
+
+// systemLabel is the LaunchDaemon's label for the account it runs as.
+func systemLabel(u *user.User) string {
+	if u.Uid == "0" {
+		return rootLabel
+	}
+	return label
+}
+
+// systemdUnit is the system unit's name for the account it runs as.
+func systemdUnit(u *user.User) string { return "amarit-" + u.Username }
+
 func installSystem(self string, base amarit.Base) error {
 	if os.Geteuid() != 0 {
 		return errors.New("--system needs sudo")
 	}
-	name := os.Getenv("SUDO_USER")
-	if name == "" || name == "root" {
-		return errors.New("--system installs for the user who ran sudo; run it as that user with sudo, not as root")
-	}
-	u, err := user.Lookup(name)
+	u, err := systemAccount()
 	if err != nil {
 		return err
 	}
 	base = amarit.Base(filepath.Join(u.HomeDir, ".amarit"))
+	if u.Uid == "0" {
+		if why := writableByOthers(self); why != "" {
+			fmt.Printf("warning: the root daemon runs %s, but %s; whoever can write it can run anything as root\n", self, why)
+		}
+	}
 	switch runtime.GOOS {
 	case "darwin":
-		plist := "/Library/LaunchDaemons/" + label + ".plist"
-		if err := os.WriteFile(plist, []byte(plistFor(self, base, name)), 0o644); err != nil {
+		lbl := systemLabel(u)
+		plist := "/Library/LaunchDaemons/" + lbl + ".plist"
+		if err := os.WriteFile(plist, []byte(plistFor(lbl, self, base, u.Username)), 0o644); err != nil {
 			return err
 		}
-		_ = exec.Command("launchctl", "bootout", "system/"+label).Run()
+		_ = exec.Command("launchctl", "bootout", "system/"+lbl).Run()
 		if out, err := exec.Command("launchctl", "bootstrap", "system", plist).CombinedOutput(); err != nil {
 			return fmt.Errorf("launchctl bootstrap: %v: %s", err, strings.TrimSpace(string(out)))
 		}
-		fmt.Printf("installed %s as a LaunchDaemon running as %s (starts at boot); units in %s\n", label, name, base)
-		fmt.Printf("from now on, 'amarit run ...' as %s needs no sudo\n", name)
-		return nil
+		fmt.Printf("installed %s as a LaunchDaemon running as %s (starts at boot); units in %s\n", lbl, u.Username, base)
 	case "linux":
-		unit := "/etc/systemd/system/amarit-" + name + ".service"
-		body := fmt.Sprintf(`[Unit]
+		unit := systemdUnit(u)
+		if err := os.WriteFile("/etc/systemd/system/"+unit+".service", []byte(systemdSystemUnit(self, base, u)), 0o644); err != nil {
+			return err
+		}
+		for _, c := range [][]string{{"systemctl", "daemon-reload"}, {"systemctl", "enable", "--now", unit}} {
+			if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
+				return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
+			}
+		}
+		fmt.Printf("installed %s.service running as %s (starts at boot); units in %s\n", unit, u.Username, base)
+	default:
+		return fmt.Errorf("--system is not supported on %s yet", runtime.GOOS)
+	}
+	if u.Uid != "0" {
+		fmt.Printf("from now on, 'amarit run ...' as %s needs no sudo\n", u.Username)
+	}
+	return nil
+}
+
+func systemdSystemUnit(self string, base amarit.Base, u *user.User) string {
+	return fmt.Sprintf(`[Unit]
 Description=amarit daemon for %s
 After=network.target
 
@@ -168,20 +212,7 @@ RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
-`, name, name, u.HomeDir, base, self)
-		if err := os.WriteFile(unit, []byte(body), 0o644); err != nil {
-			return err
-		}
-		for _, c := range [][]string{{"systemctl", "daemon-reload"}, {"systemctl", "enable", "--now", "amarit-" + name}} {
-			if out, err := exec.Command(c[0], c[1:]...).CombinedOutput(); err != nil {
-				return fmt.Errorf("%s: %v: %s", strings.Join(c, " "), err, strings.TrimSpace(string(out)))
-			}
-		}
-		fmt.Printf("installed amarit-%s.service (starts at boot); units in %s\n", name, base)
-		return nil
-	default:
-		return fmt.Errorf("--system is not supported on %s yet", runtime.GOOS)
-	}
+`, u.Username, u.Username, u.HomeDir, base, self)
 }
 
 func installSystemdUser(self string, base amarit.Base) error {
@@ -224,7 +255,7 @@ WantedBy=default.target
 // plistFor writes the daemon's job. launchd gives services 256 open files;
 // the soft limit is raised so units inherit a usable default and their own
 // "limits" can go higher still.
-func plistFor(self string, base amarit.Base, userName string) string {
+func plistFor(jobLabel, self string, base amarit.Base, userName string) string {
 	userKey := ""
 	if userName != "" {
 		userKey = "\t<key>UserName</key>\n\t<string>" + userName + "</string>\n"
@@ -267,7 +298,7 @@ func plistFor(self string, base amarit.Base, userName string) string {
 	<string>%s/daemon.log</string>
 </dict>
 </plist>
-`, label, userKey, self, home, base, home, base, base)
+`, jobLabel, userKey, self, home, base, home, base, base)
 }
 
 // startDetached is the floor: a daemon with no supervisor of its own.
@@ -295,30 +326,55 @@ func startDetached(self string, base amarit.Base) error {
 	return nil
 }
 
+// uninstall removes the daemon this account installed. As root it removes
+// the system one: the sudo user's, or root's own when nobody ran sudo, and
+// never the other.
 func uninstall(args []string) error {
+	if os.Geteuid() == 0 && (runtime.GOOS == "darwin" || runtime.GOOS == "linux") {
+		return uninstallSystem()
+	}
 	base := amarit.DefaultBase()
+	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "darwin":
-		for _, dom := range []string{"gui/" + uid(), "system"} {
-			_ = exec.Command("launchctl", "bootout", dom+"/"+label).Run()
-		}
-		home, _ := os.UserHomeDir()
+		_ = exec.Command("launchctl", "bootout", "gui/"+uid()+"/"+label).Run()
 		_ = os.Remove(filepath.Join(home, "Library", "LaunchAgents", label+".plist"))
-		if os.Geteuid() == 0 {
-			_ = os.Remove("/Library/LaunchDaemons/" + label + ".plist")
-		}
 	case "linux":
 		_ = exec.Command("systemctl", "--user", "disable", "--now", "amarit").Run()
-		home, _ := os.UserHomeDir()
 		_ = os.Remove(filepath.Join(home, ".config", "systemd", "user", "amarit.service"))
 	}
+	stopDaemon(base)
+	return nil
+}
+
+func uninstallSystem() error {
+	u, err := systemAccount()
+	if err != nil {
+		return err
+	}
+	base := amarit.Base(filepath.Join(u.HomeDir, ".amarit"))
+	switch runtime.GOOS {
+	case "darwin":
+		lbl := systemLabel(u)
+		_ = exec.Command("launchctl", "bootout", "system/"+lbl).Run()
+		_ = os.Remove("/Library/LaunchDaemons/" + lbl + ".plist")
+	case "linux":
+		unit := systemdUnit(u)
+		_ = exec.Command("systemctl", "disable", "--now", unit).Run()
+		_ = os.Remove("/etc/systemd/system/" + unit + ".service")
+		_ = exec.Command("systemctl", "daemon-reload").Run()
+	}
+	stopDaemon(base)
+	return nil
+}
+
+func stopDaemon(base amarit.Base) {
 	if pid := base.DaemonPID(); pid != 0 {
 		if p, err := os.FindProcess(pid); err == nil {
 			_ = p.Signal(syscall.SIGTERM)
 		}
 	}
 	fmt.Println("daemon removed; units it started keep running until stopped by hand, their files stay in", base)
-	return nil
 }
 
 // run registers a binary as a unit and makes sure a daemon is there to run it.

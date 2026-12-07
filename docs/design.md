@@ -392,6 +392,14 @@ Decisions, and what was not taken:
 
 ## Root units (proposal, not built)
 
+*Built since, more simply than (B) below: `amarit install --system` run as
+root itself installs a daemon that runs as root (`com.amarit.daemon.root`,
+`amarit-root.service`) over root's own `~/.amarit`, beside any user's
+daemon, and every command run as root works on it. It keeps auto-update on
+and uses root's home rather than a fixed system base; the install warns
+rather than refuses when the binary is writable by anyone but root. Units
+have no `user` field. What follows is the fuller design it stops short of.*
+
 Some jobs have to run as root: a one-shot `sysctl` at boot (raising the
 GPU wired-memory limit on a macOS model server), a listener on a port
 below 1024, tun and routing setup for a tunnel, and a service that should

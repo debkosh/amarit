@@ -114,7 +114,8 @@ func usage() {
 
 keep it alive (this machine):
   amarit install [--system]        keep the amarit daemon itself running; --system needs sudo once,
-                                   after which 'amarit run' never does
+                                   after which 'amarit run' never does; as root itself (no
+                                   SUDO_USER), a daemon that runs as root, beside any user's
   amarit daemon [--no-auto-update] what the job runs; a release build keeps itself current
                                    unless told not to (or AMARIT_AUTO_UPDATE=0 in its environment)
   amarit run [-name N] [-instances N] [-force] <binary> [args...]
