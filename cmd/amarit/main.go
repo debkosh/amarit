@@ -11,6 +11,7 @@
 package main
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -285,22 +286,11 @@ func (r *releaseRun) write(defaultURL string) (*released, error) {
 	if c.Release == nil || len(c.Release.Targets) == 0 {
 		return nil, fmt.Errorf("%s: release.targets is empty", *r.config)
 	}
-	if *r.assetPattern == "" {
-		*r.assetPattern = c.Release.Asset
-	}
+	*r.assetPattern = cmp.Or(*r.assetPattern, c.Release.Asset)
 	if *r.assetPattern == "" {
 		return nil, fmt.Errorf("%s: release.asset pattern is required", *r.config)
 	}
-	urlPattern := c.Release.URL
-	if *r.urlFlag != "" {
-		urlPattern = *r.urlFlag
-	}
-	if urlPattern == "" {
-		urlPattern = defaultURL
-	}
-	if urlPattern == "" {
-		urlPattern = "{asset}"
-	}
+	urlPattern := cmp.Or(*r.urlFlag, c.Release.URL, defaultURL, "{asset}")
 	v := strings.TrimPrefix(*r.version, "v")
 	targets := c.Release.Targets
 	if len(*r.targets) > 0 {
