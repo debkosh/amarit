@@ -342,7 +342,9 @@ func (u *Updater) round() {
 // Check checks now, whether or not automatic updates are on. A release a
 // person asks for is tried even if it was refused or cancelled before.
 func (u *Updater) Check() {
-	if !u.takes(Idle, UpToDate, Ready, Failed) {
+	switch u.State().Phase {
+	case Idle, UpToDate, Ready, Failed:
+	default:
 		return
 	}
 	u.asked(errRetried)
@@ -463,17 +465,6 @@ func (u *Updater) SetAutoUpdate(on bool) error {
 // so a Flatpak's Client needs no version.
 func (u *Updater) development() bool {
 	return u.cfg.Source == nil && u.cfg.Client.Version() == ""
-}
-
-// takes says whether the phase now is one of phases.
-func (u *Updater) takes(phases ...Phase) bool {
-	p := u.State().Phase
-	for _, q := range phases {
-		if p == q {
-			return true
-		}
-	}
-	return false
 }
 
 // asked runs a check the person asked for, ending the work before it with
