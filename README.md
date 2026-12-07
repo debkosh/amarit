@@ -1,4 +1,9 @@
-# amarit
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-dark.svg">
+    <img src="docs/brand/lockup.svg" alt="amarit" height="56">
+  </picture>
+</h1>
 
 [![ci](https://github.com/debkosh/amarit/actions/workflows/ci.yml/badge.svg)](https://github.com/debkosh/amarit/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/debkosh/amarit.svg)](https://pkg.go.dev/github.com/debkosh/amarit)
