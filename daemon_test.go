@@ -184,7 +184,7 @@ func TestUnitValidationAndEnvFile(t *testing.T) {
 	}
 	envFile := filepath.Join(string(base), "app.env")
 	os.WriteFile(envFile, []byte("# comment\nexport A=1\nB=\"two words\"\n\nC='3'\n"), 0o600)
-	got, err := readEnvFile(envFile)
+	got, err := ReadEnvFile(envFile)
 	if err != nil || strings.Join(got, ",") != "A=1,B=two words,C=3" {
 		t.Fatalf("env file parsed as %v (%v)", got, err)
 	}

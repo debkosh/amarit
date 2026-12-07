@@ -605,7 +605,7 @@ func (d *Daemon) start(c *child) {
 	u := c.unit
 	env := os.Environ()
 	if u.EnvFile != "" {
-		if extra, err := readEnvFile(u.EnvFile); err == nil {
+		if extra, err := ReadEnvFile(u.EnvFile); err == nil {
 			env = append(env, extra...)
 		} else {
 			log.Printf("amarit: %s: env file: %v", u.Name, err)
@@ -735,7 +735,9 @@ func (d *Daemon) writeStatus(c *child) {
 	_ = os.WriteFile(filepath.Join(d.base.run(), c.unit.Name+".json"), data, 0o644)
 }
 
-func readEnvFile(path string) ([]string, error) {
+// ReadEnvFile reads a file of KEY=VALUE lines as a unit's env_file is read:
+// blank lines and # comments skipped, an "export " prefix and quotes dropped.
+func ReadEnvFile(path string) ([]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -786,7 +788,3 @@ func rotateLog(path string) {
 		_ = os.Truncate(path, 0)
 	}
 }
-
-// ReadEnvFile reads a file of KEY=VALUE lines as a unit's env_file is read:
-// blank lines and # comments skipped, an "export " prefix and quotes dropped.
-func ReadEnvFile(path string) ([]string, error) { return readEnvFile(path) }
