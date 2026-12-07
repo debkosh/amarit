@@ -206,7 +206,7 @@ func New(cfg Config) *Updater {
 	if cfg.Logf == nil {
 		cfg.Logf = log.Printf
 	}
-	u := &Updater{cfg: cfg, wake: make(chan struct{}, 1), events: newQueue()}
+	u := &Updater{cfg: cfg, wake: make(chan struct{}, 1), events: &queue{}}
 	u.state.Channel, u.state.AutoUpdate = cfg.Client.Channel(), cfg.Client.AutoUpdate()
 	return u
 }

@@ -11,8 +11,6 @@ type queue struct {
 	running   bool
 }
 
-func newQueue() *queue { return &queue{} }
-
 func (q *queue) subscribe(f func(State)) {
 	q.mu.Lock()
 	q.listeners = append(q.listeners, f)
