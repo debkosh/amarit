@@ -487,13 +487,9 @@ func ls(args []string) error {
 			if (u.Enabled != nil && !*u.Enabled) || base.Stopped(name) {
 				state = "stopped"
 			}
-			since := ""
+			pid, since := "", ""
 			if s.PID != 0 {
-				since = time.Since(s.Since).Round(time.Second).String()
-			}
-			pid := ""
-			if s.PID != 0 {
-				pid = fmt.Sprint(s.PID)
+				pid, since = fmt.Sprint(s.PID), time.Since(s.Since).Round(time.Second).String()
 			}
 			args := strings.Join(u.Args, " ")
 			if u.Instances > 0 {
