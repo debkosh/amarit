@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/debkosh/amarit"
@@ -179,7 +180,7 @@ func byBinary(patterns []string, units []amarit.Unit) ([]*binGroup, error) {
 			index[bin] = g
 			groups = append(groups, g)
 		}
-		if !containsUnit(g.units, u.Name) {
+		if !slices.ContainsFunc(g.units, func(x amarit.Unit) bool { return x.Name == u.Name }) {
 			g.units = append(g.units, u)
 		}
 	}
@@ -195,15 +196,6 @@ func matchesUnit(pat string, u amarit.Unit) bool {
 	}
 	for _, name := range u.InstanceNames() {
 		if ok, _ := path.Match(pat, name); ok {
-			return true
-		}
-	}
-	return false
-}
-
-func containsUnit(units []amarit.Unit, name string) bool {
-	for _, u := range units {
-		if u.Name == name {
 			return true
 		}
 	}
