@@ -429,10 +429,10 @@ func (u *Updater) reconcile() bool {
 			if err := os.Rename(u.exe, bad); err == nil {
 				if err := os.Rename(prev, u.exe); err == nil {
 					_ = u.saveState(state{Healthy: st.From, Rejected: running})
-					if err := u.execFn(u.exe, u.argv, os.Environ()); err == nil {
-						return true // only a stubbed exec returns
+					// Only a failed or stubbed exec returns.
+					if err := u.execFn(u.exe, u.argv, os.Environ()); err != nil {
+						log.Printf("amarit: rollback exec failed; %s is back in place", st.From)
 					}
-					log.Printf("amarit: rollback exec failed; %s is back in place", st.From)
 					return true
 				}
 				_ = os.Rename(bad, u.exe)
