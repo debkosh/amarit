@@ -1,6 +1,7 @@
 package amarit
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -20,11 +21,8 @@ func CompareVersions(a, b string) (int, error) {
 		return 0, err
 	}
 	for i := 0; i < 3; i++ {
-		if pa.nums[i] != pb.nums[i] {
-			if pa.nums[i] < pb.nums[i] {
-				return -1, nil
-			}
-			return 1, nil
+		if c := cmp.Compare(pa.nums[i], pb.nums[i]); c != 0 {
+			return c, nil
 		}
 	}
 	switch {
@@ -74,11 +72,8 @@ func comparePrerelease(a, b string) int {
 		bn, bNum := strconv.Atoi(bs[i])
 		switch {
 		case aNum == nil && bNum == nil:
-			if an != bn {
-				if an < bn {
-					return -1
-				}
-				return 1
+			if c := cmp.Compare(an, bn); c != 0 {
+				return c
 			}
 		case aNum == nil:
 			return -1 // numeric identifiers sort before alphanumeric ones
@@ -90,11 +85,5 @@ func comparePrerelease(a, b string) int {
 			}
 		}
 	}
-	switch {
-	case len(as) < len(bs):
-		return -1
-	case len(as) > len(bs):
-		return 1
-	}
-	return 0
+	return cmp.Compare(len(as), len(bs))
 }
