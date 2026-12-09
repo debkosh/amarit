@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Android: the default update prompt is a bottom sheet.** It was a plain
+  AlertDialog forced to the light theme. The sheet follows the system's
+  light or dark theme and, on Android 12+, its accent colour; shows the
+  app's icon and name and the version change (`1.4.2 → 1.5.0`); renders
+  `notes` as a What's new link (a URL, per the spec) or as readable text;
+  has Install and Later as buttons with Skip as a quiet link; and draws the
+  download as a thin progress bar with MB and percent. Platform views
+  only, still no AndroidX. New strings an app can override:
+  `amarit_update_available`, `amarit_whats_new`, `amarit_of`,
+  `amarit_opening`, `amarit_close`; `amarit_size` now reads "%1$s MB
+  download".
+
 ## v0.15.0
 
 - **`amarit install --system` as root installs a daemon that runs as root.**
