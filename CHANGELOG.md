@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.16.1
+
+- **Android: an APK pruned after the check no longer fails the update.** A
+  project that publishes with `-prune` faster than a phone checks and
+  downloads could delete the release the phone was about to fetch, and the
+  sheet showed "Update failed: ... returned 404". A 404 or 410 on the APK
+  now re-reads the manifest once and, when the channel names a newer
+  release, downloads that one instead. Downloads throw `Updater.Gone` for
+  those two codes.
+
 ## v0.16.0
 
 - **Android: the default update prompt is a minimal bottom sheet.** It was

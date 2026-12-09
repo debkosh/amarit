@@ -272,10 +272,15 @@ class Updater internal constructor(private val context: Context, val config: Ama
         val code = c.responseCode
         if (code != HttpURLConnection.HTTP_OK) {
             c.disconnect()
-            throw IOException("$url returned $code ${c.responseMessage ?: ""}".trim())
+            val why = "$url returned $code ${c.responseMessage ?: ""}".trim()
+            if (code == 404 || code == 410) throw Gone(why)
+            throw IOException(why)
         }
         return c
     }
+
+    /** A 404 or 410: the file is gone, typically pruned by a newer publish since the check. */
+    class Gone internal constructor(message: String) : IOException(message)
 
     private inline fun <T> HttpURLConnection.use(block: (HttpURLConnection) -> T): T = try {
         block(this)

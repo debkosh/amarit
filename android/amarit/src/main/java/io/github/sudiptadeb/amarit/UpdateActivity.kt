@@ -140,7 +140,8 @@ class UpdateActivity : Activity() {
         }
     }
 
-    private fun downloadAndInstall(d: Decision) {
+    // retry: whether a release gone since the check may be replaced by the one the channel names now.
+    private fun downloadAndInstall(d: Decision, retry: Boolean = true) {
         val version = d.version ?: return finish()
         val bar = progressBar()
         val done = text(13f, p.muted)
@@ -158,12 +159,21 @@ class UpdateActivity : Activity() {
         }
         Thread({
             try {
-                val file: File = updater.download(d) { got, total ->
-                    runOnUiThread {
-                        bar.setProgress((got * 1000 / total).toInt(), true)
-                        done.text = getString(R.string.amarit_of, "%.1f".format(got / 1048576.0), "%.1f".format(total / 1048576.0))
-                        pct.text = "${got * 100 / total}%"
+                val file: File = try {
+                    updater.download(d) { got, total ->
+                        runOnUiThread {
+                            bar.setProgress((got * 1000 / total).toInt(), true)
+                            done.text = getString(R.string.amarit_of, "%.1f".format(got / 1048576.0), "%.1f".format(total / 1048576.0))
+                            pct.text = "${got * 100 / total}%"
+                        }
                     }
+                } catch (e: Updater.Gone) {
+                    // A newer publish pruned it after the check: follow the channel once.
+                    val now = if (retry) updater.check() else null
+                    if (now == null || !now.update || now.version == version) throw e
+                    Log.i(Amarit.TAG, "$version is gone; the channel now names ${now.version}")
+                    runOnUiThread { if (!isFinishing) downloadAndInstall(now, retry = false) }
+                    return@Thread
                 }
                 runOnUiThread { status.text = getString(R.string.amarit_opening) }
                 updater.install(file, d)
