@@ -118,7 +118,10 @@ func newRig(t *testing.T, running string) *rig {
 	r := &rig{t: t, rel: &release{version: "1.1.0", asset: []byte("good release")}}
 	url := serve(t, r.rel)
 	state := t.TempDir()
-	c, err := amarit.NewClient(state, "stable", amarit.Project("demo"), amarit.Version(running), amarit.Releases(url))
+	// Auto-update is on because the rig says so. Left unsaid it was on only
+	// where the tests ran under the amarit daemon, whose AMARIT_MANAGED=1
+	// turns it on, and off everywhere else.
+	c, err := amarit.NewClient(state, "stable", amarit.Project("demo"), amarit.Version(running), amarit.Releases(url), amarit.AutoUpdate(true))
 	if err != nil {
 		t.Fatal(err)
 	}
