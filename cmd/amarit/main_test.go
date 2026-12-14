@@ -55,7 +55,7 @@ func TestStampNamesTheLibraryVariables(t *testing.T) {
 
 // The android target has no arch, carries the versionCode CI passes in,
 // and a rolling channel names its asset by a fixed name with the run's
-// -asset and -url; -prune forgets the builds no channel points at.
+// -asset and -url; -prune forgets the build the run's channel leaves.
 func TestReleaseAndroid(t *testing.T) {
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "amarit.json")
