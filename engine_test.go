@@ -221,7 +221,7 @@ func TestReconcileHealthyThenRollback(t *testing.T) {
 		t.Fatalf("state after healthy start: %+v", u.loadState())
 	}
 
-	// Three starts that never report healthy: roll back to .prev and exec.
+	// Three starts that never report healthy: roll back to prev and exec.
 	u.cfg.Healthy = func() bool { return false }
 	var execd string
 	u.execFn = func(bin string, argv, env []string) error { execd = bin; return nil }
