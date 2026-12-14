@@ -64,6 +64,7 @@ const (
 	// Overlap starts the new process beside the old one on the same
 	// listeners and drains the old one once the new is ready. Zero
 	// downtime; the PID changes, so the supervisor must be able to follow.
+	// Not built yet: the restart is in place whichever is chosen.
 	Overlap
 )
 
@@ -82,7 +83,8 @@ func Version(v string) Option { return func(c *Config) { c.Version = v } }
 // Releases sets the manifest URL (normally from amarit.json).
 func Releases(url string) Option { return func(c *Config) { c.Releases = url } }
 
-// Key sets the author's public key and enables the signed tier.
+// Key sets the author's public key for the signed tier. Not built yet: the
+// key is recorded and no signature is checked.
 func Key(k string) Option { return func(c *Config) { c.Key = k } }
 
 // ExactVersions switches from semver order to exact match.
