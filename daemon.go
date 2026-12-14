@@ -113,7 +113,7 @@ func (u Unit) StopGrace() time.Duration {
 type Status struct {
 	Name      string    `json:"name"`
 	PID       int       `json:"pid,omitempty"`
-	State     string    `json:"state"` // running, stopped, backoff, exited
+	State     string    `json:"state"` // running, backoff, exited
 	Since     time.Time `json:"since"`
 	Restarts  int       `json:"restarts"`
 	LastExit  string    `json:"last_exit,omitempty"`
