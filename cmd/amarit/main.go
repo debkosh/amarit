@@ -1,5 +1,7 @@
-// Command amarit is the release side of the library: it stamps builds and
-// writes the releases.json a project publishes next to its release assets.
+// Command amarit keeps programs running on a machine (the daemon, and the
+// commands that manage its units and jobs: run it with no arguments for the
+// list) and is the release side of the library: it stamps builds and writes
+// the releases.json a project publishes next to its release assets.
 //
 //	amarit stamp   [-config amarit.json] -version 0.5.3
 //	amarit release [-config amarit.json] -version 0.5.3 -dist dist [-channel stable] [-out releases.json]
