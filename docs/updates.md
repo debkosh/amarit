@@ -180,7 +180,7 @@ macOS bundle: [appupdate.md](appupdate.md).
 
 ## Keep an Android app current
 
-The same manifest, consumed from Kotlin: the library in [`android/`](android/)
+The same manifest, consumed from Kotlin: the library in [`android/`](../android/)
 checks it, compares against the installed `versionCode`, downloads and
 verifies the APK, and hands it to the package installer, where the user taps
 Install. Platform APIs only, minSdk 26.
@@ -350,4 +350,4 @@ change.
 
 `min_version` is the floor and the kill switch; channels point at versions.
 Signing (ed25519, minisign format) is an add-on tier, never a prerequisite.
-Full format: [docs/spec.md](docs/spec.md).
+Full format: [spec.md](spec.md).
