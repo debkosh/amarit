@@ -328,10 +328,10 @@ check manifest → download, hash → verify, smoke test → swap in, keep prev 
 
 Every check before the swap fails closed and leaves the running binary
 untouched. A version that does not report healthy within three starts is
-rolled back without anyone logging in. Restart is in place by default (same
-PID, inherited descriptors); `"restart": "overlap"` starts the new process
-beside the old one for zero downtime where the supervisor can follow a PID
-change.
+rolled back without anyone logging in. Restart is in place (same PID,
+inherited descriptors). `"restart": "overlap"`, the new process started
+beside the old one for zero downtime, is in the spec and not built yet: it
+restarts in place too.
 
 ## The manifest
 
@@ -349,5 +349,6 @@ change.
 ```
 
 `min_version` is the floor and the kill switch; channels point at versions.
-Signing (ed25519, minisign format) is an add-on tier, never a prerequisite.
+Signing (ed25519, minisign format) is an add-on tier, never a prerequisite,
+and not built yet: a `key` is recorded and no signature is checked.
 Full format: [spec.md](spec.md).
