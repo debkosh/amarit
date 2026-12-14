@@ -25,7 +25,8 @@ follows it, not the other way round.
 3. Exec in place on Unix. Do not introduce a parent/child supervisor model;
    the PID must survive an update so launchd, systemd and nohup keep working.
 4. Fail closed before the swap, never touch state the program owns, and keep
-   `.prev` until the new version has written its healthy marker.
+   the previous binary (`<bin>.amarit/prev`) until the new version has
+   written its healthy marker.
 5. Standard library only unless a dependency is justified in docs/design.md.
 6. `gofmt -w`, `go vet ./...`, `go test ./...` before every commit. CI runs
    the same on Linux and macOS. A change under `android/` also runs
