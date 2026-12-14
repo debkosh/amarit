@@ -42,6 +42,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/debkosh/amarit"
@@ -73,7 +74,7 @@ func serveNext(app, state string, b macapp.Bundle) {
 	exec.Command("/usr/bin/ditto", app, next).Run()
 	plist := filepath.Join(next, "Contents", "Info.plist")
 	raw, _ := os.ReadFile(plist)
-	os.WriteFile(plist, []byte(replace(string(raw), "<string>1.0.0</string>", "<string>1.1.0</string>")), 0o644)
+	os.WriteFile(plist, []byte(strings.Replace(string(raw), "<string>1.0.0</string>", "<string>1.1.0</string>", 1)), 0o644)
 	zip := filepath.Join(dir, "next.zip")
 	if out, err := exec.Command("/usr/bin/ditto", "-c", "-k", "--keepParent", next, zip).CombinedOutput(); err != nil {
 		log.Fatalf("zip: %v %s", err, out)
@@ -110,13 +111,4 @@ func serveNext(app, state string, b macapp.Bundle) {
 	u.OnChange(func(s appupdate.State) { log.Printf("state %+v", s) })
 	macapp.Present(u, macapp.Words{})
 	u.Start()
-}
-
-func replace(s, old, new string) string {
-	for i := 0; i+len(old) <= len(s); i++ {
-		if s[i:i+len(old)] == old {
-			return s[:i] + new + s[i+len(old):]
-		}
-	}
-	return s
 }
