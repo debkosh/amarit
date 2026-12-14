@@ -19,7 +19,7 @@ import java.io.FileNotFoundException
  * with no project or releases URL is inert and says so in the log.
  *
  * The Android twin of the Go library's Start. The platform owns the swap, so
- * there is no exec, no `.prev` and no health rollback here: the library
+ * there is no exec, no `prev` and no health rollback here: the library
  * checks, verifies the download and hands the APK to PackageInstaller, and
  * the user taps Install.
  */
