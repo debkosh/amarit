@@ -20,13 +20,14 @@ import (
 	"time"
 )
 
-// Updater is the engine behind Run: one instance per process.
+// Updater is the engine behind Start, one instance per process, and behind
+// each Client.
 type Updater struct {
 	cfg    Config
 	opts   Options
 	client *http.Client
 	exe    string   // the running executable, symlinks resolved; empty for a Client
-	argv   []string // os.Args as the process was started, before Run stripped its flags
+	argv   []string // os.Args as the process was started, before Start stripped its flags
 	target string   // "darwin/arm64"
 	state  string   // the sidecar directory; empty means <exe>.amarit
 	execFn func(bin string, argv, env []string) error
