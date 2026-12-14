@@ -141,7 +141,7 @@ init system: launchd / systemd                        runs as root
 
 **`sudo amarit install --system`.** On macOS it writes the plist above,
 owned by root as launchd requires, with `UserName` set to the account that
-ran sudo, `HOME` and `AMARIT_HOME` pointing at that account's home, and
+ran sudo, `HOME` at that account's home, `AMARIT_HOME` at its `~/.amarit`, and
 `ProgramArguments` naming the amarit binary that ran the install, symlinks
 resolved (normally `~/go/bin/amarit`, owned by you). On Linux it writes the
 unit above with `User=`, the same two environment variables, `ExecStart=<that
