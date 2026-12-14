@@ -8,7 +8,6 @@ package main
 import (
 	"bufio"
 	"flag"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -86,5 +85,5 @@ func commit() string {
 			return v
 		}
 	}
-	return fmt.Sprint("(no app-commit)")
+	return "(no app-commit)"
 }
