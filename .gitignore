@@ -1,6 +1,5 @@
 dist/
 .tmp/
-*.prev
 android/.gradle/
 android/.kotlin/
 android/**/build/
