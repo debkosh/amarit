@@ -79,7 +79,7 @@ func install(args []string) error {
 	}
 	base := amarit.DefaultBase()
 	if *system {
-		return installSystem(self, base)
+		return installSystem(self)
 	}
 	switch runtime.GOOS {
 	case "darwin":
@@ -152,7 +152,7 @@ func systemLabel(u *user.User) string {
 // systemdUnit is the system unit's name for the account it runs as.
 func systemdUnit(u *user.User) string { return "amarit-" + u.Username }
 
-func installSystem(self string, base amarit.Base) error {
+func installSystem(self string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("--system needs sudo")
 	}
@@ -160,7 +160,7 @@ func installSystem(self string, base amarit.Base) error {
 	if err != nil {
 		return err
 	}
-	base = amarit.Base(filepath.Join(u.HomeDir, ".amarit"))
+	base := amarit.Base(filepath.Join(u.HomeDir, ".amarit"))
 	if u.Uid == "0" {
 		if why := writableByOthers(self); why != "" {
 			fmt.Printf("warning: the root daemon runs %s, but %s; whoever can write it can run anything as root\n", self, why)
