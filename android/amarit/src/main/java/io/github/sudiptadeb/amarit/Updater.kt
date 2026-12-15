@@ -138,15 +138,27 @@ class Updater internal constructor(private val context: Context, val config: Ama
         }
     }
 
-    /** Runs a check and, when an update is available, shows the dialog over `activity`. */
+    /** Runs a check and, when an update is available and not put off with [later], shows the dialog over `activity`. */
     fun promptIfAvailable(activity: Activity) {
-        checkAsync { r -> r.getOrNull()?.let { if (it.update && !activity.isFinishing) UpdateActivity.show(activity, it) } }
+        checkAsync { r -> r.getOrNull()?.let { if (mayOffer(it) && !activity.isFinishing) UpdateActivity.show(activity, it) } }
     }
 
-    /** Runs a check and, when an update is available, posts the notification. */
+    /** Runs a check and, when an update is available and not put off with [later], posts the notification. */
     fun notifyIfAvailable() {
-        checkAsync { r -> r.getOrNull()?.let { if (it.update) Notify.available(context, this, it) } }
+        checkAsync { r -> r.getOrNull()?.let { if (mayOffer(it)) Notify.available(context, this, it) } }
     }
+
+    /**
+     * The user's "later": this version is not offered unasked for a day,
+     * neither on open nor as a notification. [checkNow] still offers it.
+     */
+    fun later(version: String) {
+        prefs.edit().putString(KEY_LATER, version).putLong(KEY_LATER_AT, System.currentTimeMillis()).apply()
+        Notify.cancel(context)
+    }
+
+    internal fun mayOffer(d: Decision): Boolean =
+        mayOffer(d, prefs.getString(KEY_LATER, null), prefs.getLong(KEY_LATER_AT, 0), System.currentTimeMillis())
 
     /** The user's "skip this version": not offered again unless it is critical or below min_version. */
     fun skip(version: String) {
@@ -321,6 +333,8 @@ class Updater internal constructor(private val context: Context, val config: Ama
         internal const val KEY_AUTO_UPDATE = "auto_update"
         internal const val KEY_CHANNEL = "channel"
         internal const val KEY_SKIPPED = "skipped"
+        internal const val KEY_LATER = "later"
+        internal const val KEY_LATER_AT = "later_at"
         internal const val KEY_ATTEMPT = "attempt"
         internal const val KEY_LAST_CHECK = "last_check"
         /** 'AMAR', so it never meets an app's own job ids. */

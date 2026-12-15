@@ -203,11 +203,26 @@ user's switch, `Amarit.current?.autoUpdate = false`, turns that off, and
 `channel = "latest"` follows another channel. Without it, nothing runs
 until the app's own button calls `checkNow(activity)`.
 
+The prompt is a bottom sheet: the version, its notes, Update and Later.
+It follows the system's theme and accent unless the app gives its own:
+
+```kotlin
+Amarit.start(this, Amarit.dark(true), Amarit.accent(0xFF34D399.toInt()))
+```
+
+`dark` is for an app that is always dark (or, with `false`, always light).
+Later, the back gesture and a tap outside the sheet put that version off for a
+day: no sheet on open and no notification. `checkNow`, behind the app's own
+button, still offers it. Skip this version, in the sheet's ⋮ menu, waits for a
+newer release. A release marked critical, or an app below `min_version`, is
+offered each time. The notes come from `amarit release -notes`, a few short lines
+(one starting `- ` is a list item) or a URL, shown as a What's new link.
+
 CI publishes the APK and the manifest together. With the amarit CLI
 installed on the runner (`go install github.com/debkosh/amarit/cmd/amarit@latest`):
 
 ```sh
-amarit release -version 0.2.1 -version-code 3 -dist dist -out dist/releases.json
+amarit release -version 0.2.1 -version-code 3 -notes "- Faster start" -dist dist -out dist/releases.json
 amarit release -version "0.2.1+g${sha::7}" -version-code 3 -channel latest \
     -asset app-latest.apk -url "https://github.com/o/r/releases/download/latest/{asset}" \
     -dist dist -out dist/releases.json -prune

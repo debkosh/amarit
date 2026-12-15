@@ -87,6 +87,34 @@ class DecideTest {
     }
 
     @Test
+    fun laterIsQuietForADay() {
+        val d = decide(manifest(), "stable", Installed("0.2.0", 2), id, null, fresh)
+        val at = 1_000_000L
+        assertTrue(mayOffer(d, null, 0, at))
+        assertFalse(mayOffer(d, "0.2.1", at, at))
+        assertFalse(mayOffer(d, "0.2.1", at, at + LATER_MS - 1))
+        assertTrue(mayOffer(d, "0.2.1", at, at + LATER_MS))
+        // A clock set back does not stretch the day.
+        assertTrue(mayOffer(d, "0.2.1", at, at - 1))
+        // A newer version, or one the publisher wants taken, does not wait.
+        assertTrue(mayOffer(d, "0.2.0", at, at))
+        val floor = decide(manifest(extra = "\"min_version\":\"0.2.1\","), "stable", Installed("0.2.0", 2), id, null, fresh)
+        assertTrue(mayOffer(floor, "0.2.1", at, at))
+        // Nothing to offer stays nothing.
+        assertFalse(mayOffer(decide(manifest(), "stable", Installed("0.2.1", 3), id, null, fresh), null, 0, at))
+    }
+
+    @Test
+    fun aReleasesOwnNotesComeFirst() {
+        fun notes(own: String) = decide(Manifest.parse(
+            """{"spec":1,"project":"etchosts","published":"2026-10-09T10:00:00Z","notes":"https://h/all","channels":{"stable":"0.2.1"},
+               "releases":{"0.2.1":{$own"assets":{"android":{"url":"a.apk","sha256":"$zeros","size":10,"version_code":3}}}}}""",
+        ), "stable", Installed("0.2.0", 2), id, null, fresh).notes
+        assertEquals("Faster start\nFewer crashes", notes("\"notes\":\"Faster start\\nFewer crashes\","))
+        assertEquals("https://h/all", notes(""))
+    }
+
+    @Test
     fun staleManifestOnlyServesTheFloor() {
         val stale = manifest(extra = "\"expires\":\"2026-10-10T00:00:00Z\",")
         val d = decide(stale, "stable", Installed("0.2.0", 2), id, null, fresh)

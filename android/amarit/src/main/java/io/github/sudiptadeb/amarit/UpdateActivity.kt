@@ -18,11 +18,15 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Spanned
 import android.text.TextUtils
 import android.transition.AutoTransition
 import android.transition.TransitionManager
+import android.text.SpannableStringBuilder
+import android.text.style.BulletSpan
 import android.util.Log
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -32,6 +36,7 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
@@ -39,10 +44,10 @@ import java.io.File
 
 /**
  * The default prompt: a bottom sheet over a translucent activity, started
- * from the notification or from [Updater.promptIfAvailable]. Install, Later,
- * or Skip this version; then the download with progress, then the
- * installer's own confirmation. Drawn from platform views alone, in the
- * system's light or dark theme with its accent colour where there is one.
+ * from the notification or from [Updater.promptIfAvailable]. Update or
+ * Later, with Skip this version in the menu; then the download with
+ * progress, then the installer's own confirmation. Drawn from platform views
+ * alone, in the app's [Amarit.accent] and [Amarit.dark], else the system's.
  * An app that wants its own UI uses [Updater] directly and never sees this.
  */
 class UpdateActivity : Activity() {
@@ -51,6 +56,9 @@ class UpdateActivity : Activity() {
     private var awaitingPermission = false
     private var dismissible = true
     private var closing = false
+
+    // What back and a tap outside do: Later while the update is on offer, else just close.
+    private var dismiss: () -> Unit = ::close
     private lateinit var p: Palette
     private lateinit var scrim: FrameLayout
     private lateinit var sheet: LinearLayout
@@ -63,7 +71,7 @@ class UpdateActivity : Activity() {
             return
         }
         updater = u
-        p = Palette.of(this)
+        p = Palette.of(this, u.config)
         val wanted = intent.getStringExtra(EXTRA_VERSION)
         val last = u.lastDecision
         if (last != null && last.update && (wanted == null || last.version == wanted)) {
@@ -87,13 +95,13 @@ class UpdateActivity : Activity() {
         super.onResume()
         if (awaitingPermission) {
             awaitingPermission = false
-            if (updater.canInstall()) decision?.let { downloadAndInstall(it) } else close()
+            if (updater.canInstall()) decision?.let { downloadAndInstall(it) } else dismiss()
         }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (dismissible) close()
+        if (dismissible) dismiss()
     }
 
     override fun finish() {
@@ -106,17 +114,13 @@ class UpdateActivity : Activity() {
         if (isFinishing) return
         val version = d.version ?: return finish()
         val asset = d.asset ?: return finish()
-        val mandatory = d.release?.critical == true || d.belowFloor
+        dismiss = { updater.later(version); close() }
         show {
-            header(version, getString(R.string.amarit_size, "%.1f".format(asset.size / 1048576.0)))
+            header(version, getString(R.string.amarit_size, "%.1f".format(asset.size / 1048576.0)), if (d.mandatory) null else more(version))
             if (d.belowFloor) addView(warning(getString(R.string.amarit_unsupported)))
             else if (d.release?.critical == true) addView(warning(getString(R.string.amarit_critical)))
-            d.manifest.notes?.let { addView(notes(it)) }
-            val skip = if (mandatory) null else quiet(R.string.amarit_skip) {
-                updater.skip(version)
-                close()
-            }
-            addView(actions(skip, button(R.string.amarit_later, false) { close() }, button(R.string.amarit_install, true) { startInstall(d) }))
+            d.notes?.let { addView(notes(it)) }
+            addView(actions(button(R.string.amarit_later, false) { dismiss() }, button(R.string.amarit_install, true) { startInstall(d) }))
         }
     }
 
@@ -133,7 +137,7 @@ class UpdateActivity : Activity() {
         show {
             header(version, null)
             addView(body(getString(R.string.amarit_allow_text, appLabel())))
-            addView(actions(null, button(R.string.amarit_later, false) { close() }, button(R.string.amarit_continue, true) {
+            addView(actions(button(R.string.amarit_later, false) { dismiss() }, button(R.string.amarit_continue, true) {
                 awaitingPermission = true
                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             }))
@@ -188,10 +192,11 @@ class UpdateActivity : Activity() {
     private fun fail(why: String) {
         if (isFinishing) return
         dismissible = true
+        dismiss = ::close
         show {
             addView(text(18f, p.error).apply { typeface = MEDIUM; text = getString(R.string.amarit_failed) })
             addView(body(why))
-            addView(actions(null, button(R.string.amarit_close, true) { close() }))
+            addView(actions(button(R.string.amarit_close, true) { close() }))
         }
     }
 
@@ -251,7 +256,7 @@ class UpdateActivity : Activity() {
         }
         scrim = FrameLayout(this).apply {
             background = ColorDrawable(p.scrim)
-            setOnClickListener { if (dismissible) close() }
+            setOnClickListener { if (dismissible) dismiss() }
             addView(sheet, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
             setOnApplyWindowInsetsListener { _, insets ->
                 val bottom = if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.systemBars()).bottom else insets.systemWindowInsetBottom
@@ -263,7 +268,7 @@ class UpdateActivity : Activity() {
     }
 
     // Icon, name, and "1.4.2 → 1.5.0 · 0.6 MB" on one quiet line.
-    private fun LinearLayout.header(version: String, size: String?) {
+    private fun LinearLayout.header(version: String, size: String?, end: View? = null) {
         val line = StringBuilder(updater.installed.versionName.removePrefix("v")).append("  →  ").append(version.removePrefix("v"))
         if (size != null) line.append("  ·  ").append(size)
         val col = LinearLayout(context).apply {
@@ -281,7 +286,27 @@ class UpdateActivity : Activity() {
             addView(ImageView(context).apply { setImageDrawable(applicationInfo.loadIcon(packageManager)) },
                 LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
             addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (end != null) addView(end, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = -dp(12) })
         })
+    }
+
+    // Skip is for good, so it takes two taps.
+    private fun more(version: String) = text(20f, p.muted).apply {
+        text = "⋮"
+        contentDescription = getString(R.string.amarit_more)
+        gravity = Gravity.CENTER
+        background = RippleDrawable(ColorStateList.valueOf(p.ripple), null, pill(Color.WHITE))
+        setOnClickListener {
+            val look = if (p.dark) android.R.style.Theme_DeviceDefault else android.R.style.Theme_DeviceDefault_Light
+            PopupMenu(ContextThemeWrapper(context, look), this, Gravity.END).apply {
+                menu.add(R.string.amarit_skip)
+                setOnMenuItemClickListener {
+                    updater.skip(version)
+                    close()
+                    true
+                }
+            }.show()
+        }
     }
 
     private fun warning(s: String) = text(14f, p.warn).apply {
@@ -289,7 +314,7 @@ class UpdateActivity : Activity() {
         layoutParams = lp(top = 16)
     }
 
-    // Notes are a URL by the spec; anything else is shown as written.
+    // A URL is a link; anything else is shown as written, a line that starts "- " or "* " as a bullet.
     private fun notes(n: String): View {
         if (n.startsWith("https://") || n.startsWith("http://")) {
             return text(14f, p.accent).apply {
@@ -311,7 +336,7 @@ class UpdateActivity : Activity() {
         val box = ScrollView(this).apply {
             isVerticalFadingEdgeEnabled = true
             addView(text(14f, p.onSurface).apply {
-                text = n.trim()
+                text = bullets(n.trim())
                 setLineSpacing(0f, 1.3f)
             })
         }
@@ -324,16 +349,25 @@ class UpdateActivity : Activity() {
         }
     }
 
+    private fun bullets(n: String) = SpannableStringBuilder().apply {
+        for (line in n.lines()) {
+            if (isNotEmpty()) append('\n')
+            if (line.startsWith("- ") || line.startsWith("* ")) {
+                append(line.drop(2), BulletSpan(dp(10), p.accent), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            } else {
+                append(line)
+            }
+        }
+    }
+
     private fun body(s: String) = text(14f, p.muted).apply {
         text = s
         setLineSpacing(0f, 1.25f)
         layoutParams = lp(top = 12)
     }
 
-    // Skip, when offered, at the start; Later and the main action at the end.
-    private fun actions(lead: View?, vararg buttons: View) = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(lead ?: View(context), LinearLayout.LayoutParams(0, if (lead == null) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+    private fun actions(vararg buttons: View) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
         for (b in buttons) addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(8) })
         layoutParams = lp(top = 20)
     }
@@ -345,21 +379,9 @@ class UpdateActivity : Activity() {
         gravity = Gravity.CENTER
         isAllCaps = false
         setPadding(dp(if (filled) 22 else 14), 0, dp(if (filled) 22 else 14), 0)
-        setTextColor(if (filled) p.onAccent else p.accent)
+        setTextColor(if (filled) p.onAccent else p.muted)
         background = if (filled) RippleDrawable(ColorStateList.valueOf(p.ripple), pill(p.accent), null)
         else RippleDrawable(ColorStateList.valueOf(p.ripple), null, pill(Color.WHITE))
-        setOnClickListener { if (!closing) onClick() }
-    }
-
-    private fun quiet(label: Int, onClick: () -> Unit) = TextView(this).apply {
-        setText(label)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setTextColor(p.muted)
-        gravity = Gravity.CENTER_VERTICAL
-        minHeight = dp(44)
-        maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
-        background = RippleDrawable(ColorStateList.valueOf(p.ripple), null, rounded(Color.WHITE, 8))
         setOnClickListener { if (!closing) onClick() }
     }
 
@@ -396,7 +418,7 @@ class UpdateActivity : Activity() {
 
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
 
-    /** The sheet's colours: the system accent on Android 12+, a neutral blue before. */
+    /** The sheet's colours. The accent is the app's, else the system's on Android 12+, else a neutral blue. */
     private class Palette(
         val dark: Boolean,
         val surface: Int,
@@ -411,22 +433,24 @@ class UpdateActivity : Activity() {
         val error: Int,
     ) {
         companion object {
-            fun of(c: Context): Palette {
-                val dark = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            fun of(c: Context, cfg: Amarit.Config): Palette {
+                val dark = cfg.dark ?: (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+                // Black text on a light accent, white on a dark one; 0.18 is where their contrast is equal.
+                val onAccent = cfg.accent?.let { if (Color.luminance(it) > 0.18f) Color.BLACK else Color.WHITE }
                 fun sys(id: Int, fallback: Int) = if (Build.VERSION.SDK_INT >= 31) c.getColor(id) else fallback
                 return if (dark) Palette(
                     dark = true,
                     surface = 0xFF1E1F23.toInt(), onSurface = 0xFFE6E6EB.toInt(), muted = 0xFFA4A7AE.toInt(),
                     tonal = 0xFF2B2D32.toInt(), scrim = 0x99000000.toInt(), ripple = 0x33FFFFFF,
-                    accent = sys(android.R.color.system_accent1_200, 0xFFA8C7FA.toInt()),
-                    onAccent = sys(android.R.color.system_accent1_800, 0xFF062E6F.toInt()),
+                    accent = cfg.accent ?: sys(android.R.color.system_accent1_200, 0xFFA8C7FA.toInt()),
+                    onAccent = onAccent ?: sys(android.R.color.system_accent1_800, 0xFF062E6F.toInt()),
                     warn = 0xFFFFB870.toInt(), error = 0xFFF2B8B5.toInt(),
                 ) else Palette(
                     dark = false,
                     surface = 0xFFFFFFFF.toInt(), onSurface = 0xFF1B1B1F.toInt(), muted = 0xFF5E6168.toInt(),
                     tonal = 0xFFEFF1F5.toInt(), scrim = 0x66000000, ripple = 0x22000000,
-                    accent = sys(android.R.color.system_accent1_600, 0xFF1A5FD0.toInt()),
-                    onAccent = sys(android.R.color.system_accent1_0, 0xFFFFFFFF.toInt()),
+                    accent = cfg.accent ?: sys(android.R.color.system_accent1_600, 0xFF1A5FD0.toInt()),
+                    onAccent = onAccent ?: sys(android.R.color.system_accent1_0, 0xFFFFFFFF.toInt()),
                     warn = 0xFF9A5200.toInt(), error = 0xFFB3261E.toInt(),
                 )
             }

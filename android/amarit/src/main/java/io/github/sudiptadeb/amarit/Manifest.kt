@@ -21,6 +21,8 @@ class Release(
     /** Percentage of installs that take it; null means 100. */
     val rollout: Int?,
     val critical: Boolean,
+    /** What changed in this version: a few short lines, or a URL. */
+    val notes: String?,
     val assets: Map<String, Asset>,
 )
 
@@ -109,7 +111,7 @@ class Manifest(
                     if (target == TARGET && code <= 0) throw IllegalArgumentException("manifest: $version android: version_code is required")
                     assets[target] = Asset(url, sha, size, a.optString("sig", "").ifEmpty { null }, code)
                 }
-                releases[version] = Release(rollout, r.optBoolean("critical", false), assets)
+                releases[version] = Release(rollout, r.optBoolean("critical", false), r.optString("notes", "").ifEmpty { null }, assets)
             }
 
             val channels = LinkedHashMap<String, String>()

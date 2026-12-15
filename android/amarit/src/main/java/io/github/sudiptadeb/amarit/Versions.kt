@@ -86,7 +86,24 @@ class Decision(
     val reason: String,
     /** The running version is below min_version: the update is offered even from a stale manifest or outside the rollout. */
     val belowFloor: Boolean,
-)
+) {
+    /** The publisher wants this one taken: neither Skip nor Later quiets it. */
+    val mandatory: Boolean get() = release?.critical == true || belowFloor
+
+    /** The release's own notes, else the manifest's. */
+    val notes: String? get() = release?.notes ?: manifest.notes
+}
+
+/** How long Later keeps a version from being offered unasked. */
+internal const val LATER_MS = 24L * 60 * 60 * 1000
+
+/**
+ * Whether the app may offer this decision unasked. After Later on a version,
+ * at [laterAt], it stays quiet for [LATER_MS]; a newer version, or one the
+ * publisher wants taken, is offered at once.
+ */
+internal fun mayOffer(d: Decision, laterVersion: String?, laterAt: Long, now: Long): Boolean =
+    d.update && (d.mandatory || d.version != laterVersion || now - laterAt !in 0 until LATER_MS)
 
 /**
  * Decides whether an install takes what a channel points at. On Android the

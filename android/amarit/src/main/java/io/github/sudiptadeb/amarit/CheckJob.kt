@@ -18,7 +18,7 @@ class CheckJob : JobService() {
         Thread({
             try {
                 val d = u.check()
-                if (d.update) Notify.available(this, u, d)
+                if (u.mayOffer(d)) Notify.available(this, u, d)
             } catch (e: Exception) {
                 Log.w(Amarit.TAG, "scheduled check: $e")
             }

@@ -43,6 +43,10 @@ object Amarit {
         val icon: Int,
         /** The first amarit.json that did not parse, reported once at start. */
         val error: String?,
+        /** The update sheet's accent; null means the system's. */
+        val accent: Int?,
+        /** The update sheet's look; null follows the system. */
+        val dark: Boolean?,
     )
 
     /** Mutable form of [Config] while the layers are applied. */
@@ -55,6 +59,8 @@ object Amarit {
         var channel = DEFAULT_CHANNEL
         var icon = 0
         var error: String? = null
+        var accent: Int? = null
+        var dark: Boolean? = null
     }
 
     /** Adjusts the configuration; options apply in the order given, over the asset file. */
@@ -89,6 +95,12 @@ object Amarit {
 
     /** The notification's small icon, a drawable of the app. */
     fun icon(resId: Int) = Option { it.icon = resId }
+
+    /** The update sheet's accent as a colour int, 0xFF34D399.toInt() say; the system's unless said. */
+    fun accent(color: Int) = Option { it.accent = color }
+
+    /** The update sheet dark or light whatever the system's theme, for an app that is always one of them. */
+    fun dark(on: Boolean) = Option { it.dark = on }
 
     /** The app's amarit.json as bytes, for an app that carries the file some other way than the asset. */
     fun projectFile(data: ByteArray) = Option { b ->
@@ -133,7 +145,7 @@ object Amarit {
         val cfg = Config(
             b.project, b.releases, b.key,
             if (b.intervalMs > 0) b.intervalMs else DEFAULT_INTERVAL_MS,
-            b.autoUpdate, b.channel.ifEmpty { DEFAULT_CHANNEL }, b.icon, b.error,
+            b.autoUpdate, b.channel.ifEmpty { DEFAULT_CHANNEL }, b.icon, b.error, b.accent, b.dark,
         )
         if (cfg.error != null) Log.w(TAG, cfg.error)
 
@@ -181,6 +193,8 @@ object Amarit {
             prefs.getBoolean("cfg.auto_update", false),
             prefs.getString("cfg.channel", DEFAULT_CHANNEL) ?: DEFAULT_CHANNEL,
             prefs.getInt("cfg.icon", 0), null,
+            if (prefs.contains("cfg.accent")) prefs.getInt("cfg.accent", 0) else null,
+            if (prefs.contains("cfg.dark")) prefs.getBoolean("cfg.dark", false) else null,
         )
         return Updater(context.applicationContext, cfg).also { current = it }
     }
@@ -194,6 +208,8 @@ object Amarit {
             .putBoolean("cfg.auto_update", cfg.autoUpdate)
             .putString("cfg.channel", cfg.channel)
             .putInt("cfg.icon", cfg.icon)
+            .apply { if (cfg.accent != null) putInt("cfg.accent", cfg.accent) else remove("cfg.accent") }
+            .apply { if (cfg.dark != null) putBoolean("cfg.dark", cfg.dark) else remove("cfg.dark") }
             .apply()
     }
 }
