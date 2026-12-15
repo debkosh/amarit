@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+- **Android: the update sheet takes the app's own look.** `Amarit.accent(color)`
+  and `Amarit.dark(on)` are new options for `Amarit.start`; without them the
+  sheet follows the system as before. The text on the accent is black or
+  white, whichever reads better.
+- **Android: Later means later.** It stored nothing, so a project with a short
+  `interval` had the sheet back on almost every launch. Later, back and a tap
+  outside now keep that version from being offered unasked for a day, on open
+  and as a notification; `checkNow` still offers it, and a newer, critical or
+  below-`min_version` release does not wait. `Updater.later(version)` is there
+  for an app with its own prompt.
+- **Android: two buttons, Update and Later.** Skip this version moved into a ⋮
+  menu. `amarit_install` now reads "Update"; `amarit_more` is new.
+- **Release notes per version.** `amarit release -notes TEXT` (and `publish`)
+  writes `releases.*.notes`, a few short lines or a URL; the sheet shows them,
+  with `- ` lines as bullets, and falls back to the manifest's `notes`.
+
 ## v0.16.1
 
 - **Android: an APK pruned after the check no longer fails the update.** A

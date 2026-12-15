@@ -30,6 +30,7 @@ type Manifest struct {
 type Release struct {
 	Rollout  *int             `json:"rollout,omitempty"`
 	Critical bool             `json:"critical,omitempty"`
+	Notes    string           `json:"notes,omitempty"` // a few short lines, or a URL; over the manifest's own
 	Assets   map[string]Asset `json:"assets"`
 }
 

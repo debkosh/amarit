@@ -57,11 +57,12 @@ so they belong on the same machine or a trusted network.
 | `published` | RFC 3339 | yes | when this manifest was written |
 | `expires` | RFC 3339 | no | after this instant the client treats the manifest as stale: it still applies `min_version`, logs a warning, and does not take new versions from it. Freshness protection against a frozen mirror |
 | `min_version` | version | no | nobody should run anything older. A client below it updates even in check-only mode; a client below it that cannot update logs loudly on every check. Raising it past a bad release is the kill switch |
-| `notes` | URL | no | human-readable release notes |
+| `notes` | string | no | human-readable release notes, for every release without its own: a URL, or a few short lines of plain text |
 | `channels` | object | yes | channel name → version. A client follows exactly one channel; every version named must be a key of `releases` |
 | `releases` | object | yes | version → release |
 | `releases.*.rollout` | integer 0–100 | no, default 100 | percentage of installs that take this release, keyed on the install ID (section 5) |
 | `releases.*.critical` | boolean | no, default false | apply at the next check regardless of the interval; the program's `Drain` is still honoured |
+| `releases.*.notes` | string | no | what changed in this release: a few short lines of plain text, where one starting `- ` is a list item, or a URL |
 | `releases.*.assets` | object | yes | target → asset |
 | `assets.*.url` | URL | yes | where the asset is downloaded from; absolute, or relative to the manifest's own URL (`app-linux-amd64-v1.2.0` is the file beside `releases.json`) |
 | `assets.*.sha256` | hex | yes | digest of the asset bytes |

@@ -149,7 +149,7 @@ func TestReleaseOneTargetAtATime(t *testing.T) {
 	if err := release(base); err == nil {
 		t.Fatal("without -target every target's file is needed")
 	}
-	if err := release(append(base, "-target", "android", "-version-code", "7")); err != nil {
+	if err := release(append(base, "-target", "android", "-version-code", "7", "-notes", "Faster start\nFewer crashes\n")); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(out)
@@ -173,5 +173,8 @@ func TestReleaseOneTargetAtATime(t *testing.T) {
 	}
 	if _, _, a, ok := m.Lookup("dev", "android"); !ok || a.VersionCode != 7 || a.Size != 3 {
 		t.Fatalf("the android asset must stay: %+v %v", a, ok)
+	}
+	if n := m.Releases["1.0.0"].Notes; n != "Faster start\nFewer crashes" {
+		t.Fatalf("the notes must stay: %q", n)
 	}
 }
