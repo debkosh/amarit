@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.17.0
 
 - **Android: the update sheet takes the app's own look.** `Amarit.accent(color)`
   and `Amarit.dark(on)` are new options for `Amarit.start`; without them the
