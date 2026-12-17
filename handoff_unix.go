@@ -5,9 +5,12 @@ package amarit
 import (
 	"encoding/base64"
 	"fmt"
+	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -25,6 +28,10 @@ func setCloexec(fd int, on bool) error {
 	return nil
 }
 
+func handoffPart(fd int, name string) string {
+	return strconv.Itoa(fd) + ":" + base64.RawURLEncoding.EncodeToString([]byte(name))
+}
+
 // prepareHandoff makes the files survive the exec and returns the env entry
 // that tells the new process which descriptor is which.
 func prepareHandoff(files []*os.File) (string, error) {
@@ -34,9 +41,18 @@ func prepareHandoff(files []*os.File) (string, error) {
 		if err := setCloexec(fd, false); err != nil {
 			return "", fmt.Errorf("handoff %s: %w", f.Name(), err)
 		}
-		parts = append(parts, strconv.Itoa(fd)+":"+base64.RawURLEncoding.EncodeToString([]byte(f.Name())))
+		parts = append(parts, handoffPart(fd, f.Name()))
 	}
 	return handoffEnv + "=" + strings.Join(parts, ","), nil
+}
+
+// handed is what this process was started with: unclaimed until Inherited or
+// Listen takes it, and listening once Listen has, so that an update in place
+// carries those sockets on without the program's help.
+var handed struct {
+	sync.Mutex
+	unclaimed []*os.File
+	listening []*os.File
 }
 
 // Inherited returns the descriptors a previous process handed over through
@@ -44,6 +60,44 @@ func prepareHandoff(files []*os.File) (string, error) {
 // Each adopted descriptor is made close-on-exec again so it does not leak
 // into programs this process spawns.
 func Inherited() []*os.File {
+	handed.Lock()
+	defer handed.Unlock()
+	files := append(handed.unclaimed, readHandoff()...)
+	handed.unclaimed = nil
+	return files
+}
+
+// Listen returns the TCP listener on addr that the amarit daemon holds for
+// this unit (its "listen" setting, written the same way as addr). Started any
+// other way, the program opens the address itself, as net.Listen does. Where
+// Inherited is used as well, call Listen first: Inherited takes everything.
+func Listen(addr string) (net.Listener, error) {
+	handed.Lock()
+	defer handed.Unlock()
+	handed.unclaimed = append(handed.unclaimed, readHandoff()...)
+	for i, f := range handed.unclaimed {
+		if f.Name() != addr {
+			continue
+		}
+		ln, err := net.FileListener(f)
+		if err != nil {
+			return nil, fmt.Errorf("listen %s: the socket handed over: %w", addr, err)
+		}
+		handed.unclaimed = append(handed.unclaimed[:i], handed.unclaimed[i+1:]...)
+		handed.listening = append(handed.listening, f)
+		return ln, nil
+	}
+	return net.Listen("tcp", addr)
+}
+
+// listening is the sockets Listen took, for the next image of this process.
+func listening() []*os.File {
+	handed.Lock()
+	defer handed.Unlock()
+	return slices.Clone(handed.listening)
+}
+
+func readHandoff() []*os.File {
 	spec := os.Getenv(handoffEnv)
 	if spec == "" {
 		return nil

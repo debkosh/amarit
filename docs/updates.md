@@ -79,6 +79,9 @@ what is not a descriptor: the pid and port of a child process the program
 re-adopts after the restart. The new process reads them once with
 `amarit.InheritedValues()`; the variable is cleared so nothing it starts
 sees them.
+A program that gets its listener from `amarit.Listen(addr)`, because amarit
+[holds its port](daemon.md#a-port-that-stays-open), needs no `Handoff` for
+it: an update in place carries that socket on by itself.
 
 The layers, later ones winning: the module version Go recorded in the
 binary (the version only), the stamped file, options in code in the order

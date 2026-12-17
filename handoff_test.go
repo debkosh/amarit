@@ -3,6 +3,7 @@
 package amarit
 
 import (
+	"net"
 	"os"
 	"strings"
 	"syscall"
@@ -71,5 +72,71 @@ func TestHandoffRoundTrip(t *testing.T) {
 	buf := make([]byte, 2)
 	if n, _ := files[0].Read(buf); n != 2 || string(buf) != "hi" {
 		t.Fatalf("read %q", buf[:n])
+	}
+}
+
+// Listen takes the socket that was handed over under the address, keeps it
+// for an update in place, and leaves the rest to Inherited.
+func TestListenTakesTheSocketHandedOver(t *testing.T) {
+	held, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	f, err := held.(*net.TCPListener).File()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	addr := held.Addr().String()
+	handoffWrappers = append(handoffWrappers, f, r)
+	named := []*os.File{os.NewFile(r.Fd(), "pty"), os.NewFile(f.Fd(), addr)}
+	handoffWrappers = append(handoffWrappers, named...)
+	entry, err := prepareHandoff(named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(handoffEnv, strings.TrimPrefix(entry, handoffEnv+"="))
+
+	ln, err := Listen(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		handoffWrappers = append(handoffWrappers, handed.listening...)
+		handed.listening = nil
+	})
+	go func() {
+		if c, err := net.Dial("tcp", addr); err == nil {
+			c.Close()
+		}
+	}()
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	ln.Close()
+	if next := listening(); len(next) != 1 || next[0].Name() != addr {
+		t.Fatalf("an update in place would carry %v, want the socket of %s", next, addr)
+	}
+	rest := Inherited()
+	handoffWrappers = append(handoffWrappers, rest...)
+	if len(rest) != 1 || rest[0].Name() != "pty" {
+		t.Fatalf("left for Inherited: %v", rest)
+	}
+
+	// Nothing handed over for it: the program opens the address itself.
+	own, err := Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	own.Close()
+	if len(listening()) != 1 {
+		t.Fatal("a socket the program opened itself is not amarit's to carry")
 	}
 }

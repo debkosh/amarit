@@ -4,6 +4,7 @@ package amarit
 
 import (
 	"errors"
+	"net"
 	"os"
 )
 
@@ -16,3 +17,8 @@ func prepareHandoff(files []*os.File) (string, error) {
 
 // Inherited returns nothing on platforms without the exec handoff.
 func Inherited() []*os.File { return nil }
+
+// Listen opens addr: the daemon cannot hand a socket over here.
+func Listen(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
+
+func listening() []*os.File { return nil }

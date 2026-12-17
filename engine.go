@@ -279,8 +279,11 @@ func (u *Updater) Apply(ctx context.Context, d *Decision) error {
 		cancel()
 	}
 	env := os.Environ()
+	files := listening()
 	if u.cfg.Handoff != nil {
-		files := u.cfg.Handoff()
+		files = append(files, u.cfg.Handoff()...)
+	}
+	if len(files) > 0 {
 		entry, err := prepareHandoff(files)
 		if err != nil {
 			// The swap already happened; the restart still goes ahead, the
