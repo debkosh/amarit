@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.18.0
+
+- **A unit's port stays open while its program restarts.** Name the address
+  in the unit, `"listen": ["0.0.0.0:8080"]`, and take it in the program with
+  the new `amarit.Listen(addr)` instead of `net.Listen`. The daemon opens the
+  port and gives it to every process it starts, so callers wait for the next
+  one through a restart, an update or a crash instead of being refused.
+  `stop_timeout` is how long the old process has to finish what it is
+  serving. The port closes when the unit is stopped or removed. macOS and
+  Linux; a unit that names no port runs as before.
+- **The ports stay open when the daemon updates itself.** If the daemon is
+  killed, the next one holds a unit's port from that unit's next start.
+
 ## v0.17.0
 
 - **Android: the update sheet takes the app's own look.** `Amarit.accent(color)`
