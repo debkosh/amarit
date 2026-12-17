@@ -14,9 +14,6 @@ import (
 	"syscall"
 )
 
-// handoffEnv carries "fd:name,fd:name" (names base64url) across the exec.
-const handoffEnv = "AMARIT_HANDOFF"
-
 func setCloexec(fd int, on bool) error {
 	flag := uintptr(0)
 	if on {
@@ -26,10 +23,6 @@ func setCloexec(fd int, on bool) error {
 		return errno
 	}
 	return nil
-}
-
-func handoffPart(fd int, name string) string {
-	return strconv.Itoa(fd) + ":" + base64.RawURLEncoding.EncodeToString([]byte(name))
 }
 
 // prepareHandoff makes the files survive the exec and returns the env entry
@@ -118,4 +111,33 @@ func readHandoff() []*os.File {
 		files = append(files, os.NewFile(uintptr(fd), string(name)))
 	}
 	return files
+}
+
+// openPort listens on addr and answers the socket alone, named name: nothing
+// here accepts from it, a unit's process does.
+func openPort(addr, name string) (*os.File, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	defer ln.Close()
+	conn, err := ln.(*net.TCPListener).SyscallConn()
+	if err != nil {
+		return nil, err
+	}
+	fd, dupErr := -1, error(nil)
+	err = conn.Control(func(s uintptr) {
+		syscall.ForkLock.RLock() // no unit may start between the two calls and inherit it
+		defer syscall.ForkLock.RUnlock()
+		if fd, dupErr = syscall.Dup(int(s)); dupErr == nil {
+			syscall.CloseOnExec(fd)
+		}
+	})
+	if err == nil {
+		err = dupErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: %w", addr, err)
+	}
+	return os.NewFile(uintptr(fd), name), nil
 }

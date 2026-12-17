@@ -22,3 +22,7 @@ func Inherited() []*os.File { return nil }
 func Listen(addr string) (net.Listener, error) { return net.Listen("tcp", addr) }
 
 func listening() []*os.File { return nil }
+
+func openPort(addr, name string) (*os.File, error) {
+	return nil, errors.New("amarit: holding a port is not supported on this platform yet")
+}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"net"
 	"os"
 	"os/exec"
 	"os/user"
@@ -42,6 +43,10 @@ type Unit struct {
 	// Instances runs that many copies, named <name>@1 .. <name>@N, each with
 	// AMARIT_INSTANCE=<i> and {instance} expanded in args and env values.
 	Instances int `json:"instances,omitempty"`
+	// Listen are TCP addresses the daemon opens and keeps open while the unit
+	// is wanted, whatever happens to its process, which takes them with
+	// amarit.Listen. {instance} is expanded; every instance needs its own.
+	Listen []string `json:"listen,omitempty"`
 }
 
 // InstanceNames lists the names the daemon runs this unit under: the unit's
@@ -72,6 +77,10 @@ func (u Unit) instances() []Unit {
 		c.Env = make(map[string]string, len(u.Env))
 		for k, v := range u.Env {
 			c.Env[k] = strings.ReplaceAll(v, "{instance}", n)
+		}
+		c.Listen = make([]string, len(u.Listen))
+		for j, a := range u.Listen {
+			c.Listen[j] = strings.ReplaceAll(a, "{instance}", n)
 		}
 		out = append(out, c)
 	}
@@ -193,6 +202,14 @@ func (b Base) SaveUnit(u Unit) error {
 	if u.StopTimeout != "" {
 		if d, err := time.ParseDuration(u.StopTimeout); err != nil || d <= 0 {
 			return fmt.Errorf("unit %s: stop_timeout %q must be a duration like 30s", u.Name, u.StopTimeout)
+		}
+	}
+	for _, addr := range u.Listen {
+		if u.Instances > 1 && !strings.Contains(addr, "{instance}") {
+			return fmt.Errorf("unit %s: listen %q needs {instance}: copies cannot share an address", u.Name, addr)
+		}
+		if _, _, err := net.SplitHostPort(addr); err != nil {
+			return fmt.Errorf("unit %s: listen %q must be host:port: %w", u.Name, addr, err)
 		}
 	}
 	for name := range u.Limits {
@@ -413,8 +430,9 @@ type Daemon struct {
 	base     Base
 	children map[string]*child
 	tick     time.Duration
-	self     string     // this executable, which plays the exec helper for units with limits
-	mu       sync.Mutex // held while reconcile runs; Drain takes it so a restart lands between passes
+	self     string              // this executable, which plays the exec helper for units with limits
+	ports    map[string]*os.File // the sockets held for units, by portKey
+	mu       sync.Mutex          // held while reconcile runs; Drain takes it so a restart lands between passes
 	// Version is what the daemon logs about itself at start; the program sets it.
 	Version string
 }
@@ -422,7 +440,7 @@ type Daemon struct {
 // NewDaemon prepares a daemon over base.
 func NewDaemon(base Base) *Daemon {
 	self, _ := os.Executable()
-	return &Daemon{base: base, children: map[string]*child{}, tick: 2 * time.Second, self: self}
+	return &Daemon{base: base, children: map[string]*child{}, ports: map[string]*os.File{}, tick: 2 * time.Second, self: self}
 }
 
 // Run supervises until ctx is cancelled. It adopts processes a previous
@@ -541,6 +559,7 @@ func (d *Daemon) reconcile() {
 			}
 		}
 	}
+	d.closePorts(want)
 	// Stop what is no longer wanted, the highest instance numbers first.
 	var gone []*child
 	for name, c := range d.children {
@@ -601,6 +620,54 @@ func (d *Daemon) reconcile() {
 	}
 }
 
+// portKey names a held socket: the unit (or instance) and its address.
+func portKey(unit, addr string) string { return unit + " " + addr }
+
+// closePorts closes the sockets no process is going to serve: of units
+// stopped, removed or left exited by their policy, and addresses taken out
+// of a unit. A caller is then refused, where it would wait for nobody.
+func (d *Daemon) closePorts(want map[string]Unit) {
+	keep := map[string]bool{}
+	for name, u := range want {
+		if c := d.children[name]; c != nil && c.parked {
+			continue
+		}
+		for _, addr := range u.Listen {
+			keep[portKey(name, addr)] = true
+		}
+	}
+	for key, f := range d.ports {
+		if !keep[key] {
+			f.Close()
+			delete(d.ports, key)
+		}
+	}
+}
+
+// givePorts opens what is not open yet of u's addresses, when a process is
+// about to start and the one before it has let go, and passes all of them to
+// cmd under their addresses, where amarit.Listen finds them.
+func (d *Daemon) givePorts(u Unit, cmd *exec.Cmd) error {
+	var parts []string
+	for _, addr := range u.Listen {
+		key := portKey(u.Name, addr)
+		if d.ports[key] == nil {
+			f, err := openPort(addr, key)
+			if err != nil {
+				return err
+			}
+			d.ports[key] = f
+		}
+		// the child has them from descriptor 3 on, in this order
+		parts = append(parts, handoffPart(3+len(cmd.ExtraFiles), addr))
+		cmd.ExtraFiles = append(cmd.ExtraFiles, d.ports[key])
+	}
+	if len(parts) > 0 {
+		cmd.Env = append(cmd.Env, handoffEnv+"="+strings.Join(parts, ","))
+	}
+	return nil
+}
+
 func (d *Daemon) start(c *child) {
 	u := c.unit
 	env := os.Environ()
@@ -638,7 +705,11 @@ func (d *Daemon) start(c *child) {
 	}
 	defer f.Close()
 	cmd.Stdout, cmd.Stderr = f, f
-	if err := cmd.Start(); err != nil {
+	err = d.givePorts(u, cmd)
+	if err == nil {
+		err = cmd.Start()
+	}
+	if err != nil {
 		c.lastExit = err.Error()
 		c.next = time.Now().Add(c.backoff)
 		c.backoff = min(c.backoff*2, time.Minute)

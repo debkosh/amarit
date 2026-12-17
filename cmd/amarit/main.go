@@ -150,7 +150,8 @@ keep it alive (this machine):
   amarit uninstall
 
 A unit is a JSON file in ~/.amarit/units/; see docs/daemon.md for its fields
-(env, env_file, dir, restart, no_restart_exit, stop_timeout, limits, instances).
+(env, env_file, dir, restart, no_restart_exit, stop_timeout, limits, instances,
+listen).
 
 keep it current (release side):
   amarit stamp   [-config amarit.json] -version X                print the -ldflags that stamp a build

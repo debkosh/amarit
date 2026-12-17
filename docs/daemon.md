@@ -22,7 +22,8 @@ daemon picks changes up within seconds. Everything a unit can say:
   "restart": "on-failure",
   "no_restart_exit": [3],
   "stop_timeout": "60s",
-  "limits": {"nofile": 65536}
+  "limits": {"nofile": 65536},
+  "listen": ["127.0.0.1:81{instance}"]
 }
 ```
 
@@ -32,6 +33,7 @@ daemon picks changes up within seconds. Everything a unit can say:
 | `restart` | `always` (default), `on-failure`, or `never`; `no_restart_exit` lists exit codes that mean "leave it down". Restarts back off from 1 s to 1 min; a deliberate `amarit restart` resets that and is not counted |
 | `stop_timeout` | a stop or restart sends SIGTERM to the program's whole process group, its own children included, waits this long (default `10s`), then SIGKILLs whatever is left. Children a crashed program leaves behind are stopped the same way |
 | `limits` | resource limits for the program; `nofile` is the open-files limit. Set from inside the process by starting it through amarit itself, so the pid is still the program's. A value above the hard limit takes the hard limit and says so in the log |
+| `listen` | TCP addresses, `host:port`, that the daemon opens and holds for the program, [below](#a-port-that-stays-open). Copies cannot share one: with `instances` above 1 each address needs `{instance}` |
 | `env`, `env_file`, `dir` | extra environment, a file of `KEY=VALUE` lines read at start, the working directory |
 
 Every unit also gets `AMARIT_MANAGED=1` and `AMARIT_UNIT=<name>`. Output
@@ -46,6 +48,49 @@ overrides when you mean it.
 Stopping the daemon never stops its units, and a new daemon adopts them.
 The daemon never touches a unit's binary: updates are the program's own
 business, below.
+
+## A port that stays open
+
+A program that opens its own port refuses every caller from the moment it
+stops until the next one listens. With `"listen": [":8080"]` the daemon
+opens the port, keeps it, and gives it to each process it starts. The
+program takes it with one line, which opens the port itself when amarit did
+not start it:
+
+```go
+ln, err := amarit.Listen(":8080") // written as in the unit
+```
+
+Callers that arrive while no process is accepting wait in the socket's
+queue. How long depends on why:
+
+- **`amarit restart`, `amarit update`.** The old process gets SIGTERM and
+  has `stop_timeout` to stop accepting and finish what it is serving. The
+  next one starts as soon as it has left, and never beside it. New callers
+  wait for all of that, so a long drain is a long wait. A program that
+  ignores SIGTERM makes them wait the whole `stop_timeout`, and one that
+  keeps accepting cuts them off when it ends. In Go, close the listener and
+  wait a moment before `http.Server.Shutdown`: it drops connections it has
+  accepted but not read from yet.
+- **A crash.** What the process was serving is cut. The next one starts
+  after the usual backoff, 1 s at first and up to 1 min for a program that
+  keeps failing, and callers wait that long where they were refused before.
+- **The queue is the system's** (`kern.ipc.somaxconn`, 128 on macOS;
+  `net.core.somaxconn`, 4096 on Linux). When it is full, further callers
+  wait for their own connection attempt to time out or get through.
+
+The port closes, and callers are refused, when nobody is going to answer:
+the unit is stopped or removed, its restart policy left it exited, or the
+address was taken out of the unit. An address that cannot be opened is a
+failed start, shown by `amarit ls` and tried again with the backoff. A
+change to `listen` takes effect at the program's next start; if the running
+program opened that port itself, that one restart still has a gap.
+
+When the daemon stops, dies or updates itself, the running program keeps serving
+on its port, but the daemon that comes next cannot get the socket back. The
+port is then closed at the program's next restart, from its exit until the
+new one starts, and held again after that. Holding a port is for macOS and
+Linux.
 
 ## Jobs
 

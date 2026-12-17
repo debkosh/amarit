@@ -213,6 +213,26 @@ identity exists. The unit file describes the set; stopping one member is a
 marker in `run/`, not a per-instance field, so the file stays a description
 of what you want. Scaling down stops the highest numbers first.
 
+### A port held by the daemon
+
+A restart is a planned crash, and the only thing of a server that has to
+outlive it is its listening socket. So the daemon holds that and nothing
+else. The alternatives put more at stake: a proxy in front is one more
+process to fail, and two processes sharing the port (`SO_REUSEPORT`, or an
+overlap) makes every program answer for two of itself running. One process
+at a time, with callers waiting in the kernel's queue, asks nothing of it.
+
+The socket travels as `Handoff`'s do, in `AMARIT_HANDOFF`, named by its
+address; systemd's `LISTEN_FDS` would be a second protocol for the same
+descriptors. The daemon opens an address at a start, after the previous
+process has gone, not when it reads the unit: a program that still holds
+the port itself is moved over by its next restart. Instances do not share
+an address: after the daemon died, one copy would hold the socket the
+daemon needs to open for another.
+
+`stop_timeout` is the drain time. It already means "how long a stop may
+take", and a second number would only be able to contradict it.
+
 ### Value handoff
 
 Descriptor handoff carries what the kernel can carry. A program that owns a

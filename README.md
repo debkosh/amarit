@@ -139,6 +139,9 @@ amarit job -name build -log build.log -- make release  # once; build.log ends "a
   your programs.
 - **Logs.** Each program writes to `~/.amarit/logs/<name>.log`, rotated
   at 10 MB.
+- **A port that stays open.** amarit can hold a program's port, so callers
+  wait through a restart or a crash and are not refused
+  ([how](docs/daemon.md#a-port-that-stays-open)).
 - **Several copies.** `-instances 4` runs `worker@1` to `worker@4`. Restart
   them one at a time with `-rolling`.
 - **Runs as you.** Root is used once, to register amarit with the system.
