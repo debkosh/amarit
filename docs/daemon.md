@@ -86,7 +86,8 @@ failed start, shown by `amarit ls` and tried again with the backoff. A
 change to `listen` takes effect at the program's next start; if the running
 program opened that port itself, that one restart still has a gap.
 
-When the daemon stops, dies or updates itself, the running program keeps serving
+When the daemon updates itself the ports stay open: they pass to its new
+version. When the daemon stops or dies, the running program keeps serving
 on its port, but the daemon that comes next cannot get the socket back. The
 port is then closed at the program's next restart, from its exit until the
 new one starts, and held again after that. Holding a port is for macOS and

@@ -457,6 +457,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 	}
 	defer os.Remove(d.base.pidFile())
 	log.Printf("amarit%s: daemon %d supervising %s", d.versionTag(), os.Getpid(), d.base)
+	for _, f := range Inherited() { // from the version before this one, named by portKey
+		d.ports[f.Name()] = f
+	}
 	d.adopt()
 	for {
 		d.mu.Lock()
@@ -501,6 +504,13 @@ func (d *Daemon) Drain(ctx context.Context) {
 		time.Sleep(drainTimeout)
 		d.mu.Unlock()
 	}()
+}
+
+// Ports is the daemon's hook for amarit.Handoff: the sockets it holds for
+// units, which its next version takes over in Run. Drain has stopped the
+// passes that change them.
+func (d *Daemon) Ports() []*os.File {
+	return slices.Collect(maps.Values(d.ports))
 }
 
 // adopt picks up processes that a previous daemon started and left alive,

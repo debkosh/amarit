@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -286,6 +287,56 @@ func TestATakenAddressIsAFailedStart(t *testing.T) {
 	})
 	other.Close()
 	waitFor(t, "the unit to answer once the address is free", func() bool { _, err := askPID(addr, "/"); return err == nil })
+}
+
+// What the daemon's own update does: the next image finds the sockets and
+// the running units, and a unit that dies after that still refuses nobody.
+func TestPortsSurviveTheDaemonsUpdate(t *testing.T) {
+	base, addr := Base(filepath.Join(t.TempDir(), "base")), freeAddr(t)
+	if err := base.SaveUnit(portUnit(addr)); err != nil {
+		t.Fatal(err)
+	}
+	first := portDaemon(base)
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { first.Run(ctx); close(ended) }()
+	var pid int
+	waitFor(t, "the unit to answer", func() (ok bool) {
+		var err error
+		pid, err = askPID(addr, "/")
+		return err == nil
+	})
+	cancel()
+	<-ended
+	files := first.Ports()
+	handoffWrappers = append(handoffWrappers, files...)
+	entry, err := prepareHandoff(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(handoffEnv, strings.TrimPrefix(entry, handoffEnv+"="))
+
+	second := portDaemon(base)
+	runDaemon(t, second)
+	waitFor(t, "the next daemon to adopt the unit", func() bool {
+		s, _ := base.Statuses()
+		return base.DaemonPID() != 0 && s["web"].PID == pid
+	})
+	stop := callers(addr)
+	time.Sleep(100 * time.Millisecond)
+	syscall.Kill(pid, syscall.SIGKILL)
+	waitFor(t, "another process to answer", func() bool {
+		now, err := askPID(addr, "/")
+		return err == nil && now != pid
+	})
+	if _, refusals, _ := stop(); refusals != 0 {
+		t.Errorf("%d refused", refusals)
+	}
+	// The socket is still one its process can be told to leave.
+	if err := base.Enable("web", false); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a stopped unit's port to close", func() bool { return refused(addr) })
 }
 
 func TestListenIsChecked(t *testing.T) {

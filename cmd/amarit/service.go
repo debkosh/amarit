@@ -52,7 +52,7 @@ func daemon(args []string) error {
 	d := amarit.NewDaemon(base)
 	d.Version = buildVersion()
 	amarit.Start(amarit.Project(selfProject), amarit.Releases(selfReleases), amarit.AutoUpdate(selfAutoUpdate),
-		amarit.Healthy(d.Preflight), amarit.Drain(d.Drain))
+		amarit.Healthy(d.Preflight), amarit.Drain(d.Drain), amarit.Handoff(d.Ports))
 	fs := flag.NewFlagSet("daemon", flag.ContinueOnError)
 	if err := fs.Parse(os.Args[2:]); err != nil { // Start stripped its own flags
 		return err
