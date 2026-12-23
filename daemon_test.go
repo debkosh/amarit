@@ -218,6 +218,22 @@ func TestAFailedStartFollowsTheRestartPolicy(t *testing.T) {
 	})
 }
 
+func TestTheDaemonsOwnLogIsRotated(t *testing.T) {
+	base := Base(t.TempDir())
+	path := filepath.Join(string(base), "daemon.log")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), maxLogSize+1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := NewDaemon(base)
+	d.tick = 50 * time.Millisecond
+	runDaemon(t, d)
+	waitFor(t, "daemon.log to move to daemon.log.1", func() bool {
+		now, err := os.Stat(path)
+		prev, perr := os.Stat(path + ".1")
+		return err == nil && perr == nil && now.Size() == 0 && prev.Size() > maxLogSize
+	})
+}
+
 func TestUnitValidationAndEnvFile(t *testing.T) {
 	base := Base(t.TempDir())
 	if err := base.SaveUnit(Unit{Name: "bad name", Binary: "/bin/true"}); err == nil {

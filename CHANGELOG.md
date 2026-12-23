@@ -11,6 +11,8 @@
   still retry.
 - **A missing `dir` is named in the error**, instead of `fork/exec <binary>:
   no such file or directory`.
+- **`daemon.log` is rotated at 10 MB**, keeping one previous file, as the
+  units' logs are.
 
 ## v0.18.0
 

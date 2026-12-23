@@ -628,6 +628,8 @@ func (d *Daemon) reconcile() {
 		}
 		d.writeStatus(c)
 	}
+	// The daemon's own output, where launchd or `amarit run` sends it there.
+	rotateLog(filepath.Join(string(d.base), "daemon.log"))
 }
 
 // portKey names a held socket: the unit (or instance) and its address.
@@ -848,7 +850,7 @@ func ReadEnvFile(path string) ([]string, error) {
 	return out, sc.Err()
 }
 
-// maxLogSize is where a unit's log is rotated, keeping one previous file.
+// maxLogSize is where a unit's log, and the daemon's own, is rotated, keeping one previous file.
 const maxLogSize = 10 << 20
 
 // rotateLog copies a log that has passed maxLogSize to <log>.1 and empties
