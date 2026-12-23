@@ -709,21 +709,29 @@ func (d *Daemon) start(c *child) {
 	cmd.Dir, cmd.Env, cmd.SysProcAttr = u.Dir, env, sysProcAttr()
 	// The program gets its own descriptor to the log; the daemon keeps none.
 	f, err := os.OpenFile(filepath.Join(d.base.logs(), u.Name+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		log.Printf("amarit: %s: log: %v", u.Name, err)
-		return
-	}
-	defer f.Close()
-	cmd.Stdout, cmd.Stderr = f, f
-	err = d.givePorts(u, cmd)
 	if err == nil {
-		err = cmd.Start()
+		defer f.Close()
+		cmd.Stdout, cmd.Stderr = f, f
+		err = d.givePorts(u, cmd)
+	}
+	if err == nil {
+		if err = cmd.Start(); err != nil && u.Dir != "" {
+			// The error names the binary even when the dir is what is missing.
+			if _, derr := os.Stat(u.Dir); derr != nil {
+				err = fmt.Errorf("dir: %w", derr)
+			}
+		}
 	}
 	if err != nil {
 		c.lastExit = err.Error()
+		if !u.wantsRestart(-1, err) {
+			c.parked, c.next = true, time.Time{}
+			log.Printf("amarit: %s: start: %v; not retrying (policy)", u.Name, err)
+			return
+		}
 		c.next = time.Now().Add(c.backoff)
-		c.backoff = min(c.backoff*2, time.Minute)
 		log.Printf("amarit: %s: start: %v (retry in %s)", u.Name, err, c.backoff)
+		c.backoff = min(c.backoff*2, time.Minute)
 		return
 	}
 	c.pid, c.started = cmd.Process.Pid, time.Now()

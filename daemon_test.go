@@ -171,6 +171,53 @@ func TestDaemonRestartLeavesExitedUnitsExited(t *testing.T) {
 	waitFor(t, "a changed unit file to run it again", func() bool { return count() == 2 })
 }
 
+// A start that fails is an end like any other: "never" leaves the unit
+// exited, so a folder that comes back weeks later does not run it, and the
+// other policies try again.
+func TestAFailedStartFollowsTheRestartPolicy(t *testing.T) {
+	dir := t.TempDir()
+	base := Base(filepath.Join(dir, "base"))
+	gone, runs := filepath.Join(dir, "gone"), filepath.Join(dir, "runs")
+	for _, policy := range []string{"never", "on-failure"} {
+		bin := script(t, dir, policy, `echo `+policy+` >> `+runs)
+		if err := base.SaveUnit(Unit{Name: policy, Binary: bin, Dir: gone, Restart: policy}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := NewDaemon(base)
+	d.tick = 50 * time.Millisecond
+	runDaemon(t, d)
+	waitFor(t, "never to be left exited and on-failure to wait", func() bool {
+		s, _ := base.Statuses()
+		return s["never"].State == "exited" && s["on-failure"].State == "backoff"
+	})
+	s, _ := base.Statuses()
+	if e := s["never"].LastExit; !strings.Contains(e, "dir") || !strings.Contains(e, gone) {
+		t.Fatalf("the error must name the missing dir: %q", e)
+	}
+	if !s["never"].NextStart.IsZero() {
+		t.Fatalf("an exited unit has no next start: %+v", s["never"])
+	}
+
+	if err := os.Mkdir(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "on-failure to run once its dir is back", func() bool {
+		b, _ := os.ReadFile(runs)
+		return strings.Contains(string(b), "on-failure")
+	})
+	if b, _ := os.ReadFile(runs); strings.Contains(string(b), "never") {
+		t.Fatal("the never unit ran when its dir came back")
+	}
+	if err := base.RequestRestart("never"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "a requested restart to run it", func() bool {
+		b, _ := os.ReadFile(runs)
+		return strings.Contains(string(b), "never")
+	})
+}
+
 func TestUnitValidationAndEnvFile(t *testing.T) {
 	base := Base(t.TempDir())
 	if err := base.SaveUnit(Unit{Name: "bad name", Binary: "/bin/true"}); err == nil {

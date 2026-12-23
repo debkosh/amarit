@@ -30,7 +30,7 @@ daemon picks changes up within seconds. Everything a unit can say:
 | Field | Meaning |
 |---|---|
 | `instances` | run N copies, named `worker@1` .. `worker@N` in `ls`, logs and status. Each gets `AMARIT_INSTANCE=<i>`, and `{instance}` in `args` and `env` values becomes its number. Change the number and the daemon adds or removes copies, highest numbers first. `stop`, `start`, `restart` and `logs` take `worker` (every copy) or `worker@3` |
-| `restart` | `always` (default), `on-failure`, or `never`; `no_restart_exit` lists exit codes that mean "leave it down". Restarts back off from 1 s to 1 min; a deliberate `amarit restart` resets that and is not counted |
+| `restart` | `always` (default), `on-failure`, or `never`; `no_restart_exit` lists exit codes that mean "leave it down". Restarts back off from 1 s to 1 min; a deliberate `amarit restart` resets that and is not counted. A start that fails, say because `dir` is gone, follows the policy too: `never` leaves the unit exited until its file changes or you restart it |
 | `stop_timeout` | a stop or restart sends SIGTERM to the program's whole process group, its own children included, waits this long (default `10s`), then SIGKILLs whatever is left. Children a crashed program leaves behind are stopped the same way |
 | `limits` | resource limits for the program; `nofile` is the open-files limit. Set from inside the process by starting it through amarit itself, so the pid is still the program's. A value above the hard limit takes the hard limit and says so in the log |
 | `listen` | TCP addresses, `host:port`, that the daemon opens and holds for the program, [below](#a-port-that-stays-open). Copies cannot share one: with `instances` above 1 each address needs `{instance}` |
@@ -82,7 +82,7 @@ queue. How long depends on why:
 The port closes, and callers are refused, when nobody is going to answer:
 the unit is stopped or removed, its restart policy left it exited, or the
 address was taken out of the unit. An address that cannot be opened is a
-failed start, shown by `amarit ls` and tried again with the backoff. A
+failed start, shown by `amarit ls` and tried again with the backoff, or left exited under `never`. A
 change to `listen` takes effect at the program's next start; if the running
 program opened that port itself, that one restart still has a gap.
 

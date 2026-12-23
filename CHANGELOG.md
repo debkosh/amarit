@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **A unit with `restart: never` is not retried when its start fails.** The
+  policy was applied only to a process that had run and exited. A start that
+  failed, because the unit's `dir` had been deleted for one, was tried again
+  every minute for as long as the daemon ran, and would have run the unit if
+  the folder came back. It is now left exited, like any other end;
+  `amarit restart` or a changed unit file runs it. `always` and `on-failure`
+  still retry.
+- **A missing `dir` is named in the error**, instead of `fork/exec <binary>:
+  no such file or directory`.
+
 ## v0.18.0
 
 - **A unit's port stays open while its program restarts.** Name the address
