@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.18.1
 
 - **A unit with `restart: never` is not retried when its start fails.** The
   policy was applied only to a process that had run and exited. A start that
