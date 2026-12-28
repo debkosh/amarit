@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **An update of the daemon no longer cuts running units off from the local
+  network on macOS.** macOS remembers that permission by the binary's build
+  UUID, which changed with every release: units started before an update kept
+  the old one and got "no route to host" once macOS looked again. Every macOS
+  release now carries the same UUID. Units started by an older version may
+  need one `amarit restart` after updating to this one. `go install` builds
+  still get a UUID of their own.
+
 ## v0.18.1
 
 - **A unit with `restart: never` is not retried when its start fails.** The

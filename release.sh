@@ -14,10 +14,19 @@ NOTES=$(mktemp)
 go vet ./... && go test ./...
 rm -rf "$DIST" && mkdir -p "$DIST"
 STAMP=$(go run ./cmd/amarit stamp -version "$VERSION")
+# macOS remembers "may use the local network" by the binary's build UUID, so a
+# new one in each release would cut off units started before the update. Never
+# change it.
+MAC_UUID=616d61726974800080000000000000a1
 for target in $(sed -n 's/.*"targets": \[\(.*\)\].*/\1/p' amarit.json | tr -d '",'); do
+	FLAGS=$STAMP
+	case $target in darwin/*) FLAGS="$STAMP -B 0x$MAC_UUID" ;; esac
 	GOOS=${target%/*} GOARCH=${target#*/} CGO_ENABLED=0 go build -trimpath \
-		-ldflags "$STAMP" \
+		-ldflags "$FLAGS" \
 		-o "$DIST/amarit-${target%/*}-${target#*/}" ./cmd/amarit
+done
+for f in "$DIST"/amarit-darwin-*; do
+	otool -l "$f" | awk '/^ *uuid /{print $2}' | tr -d - | grep -qix "$MAC_UUID" || { echo "$f: wrong build UUID" >&2; exit 1; }
 done
 (cd android && ./gradlew -q :amarit:assembleRelease -PamaritVersion="$VERSION" --no-daemon)
 cp android/amarit/build/outputs/aar/amarit-release.aar "$DIST/amarit-android.aar"
