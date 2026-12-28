@@ -20,7 +20,9 @@
   for amarit, and so for the programs it runs (folders, screen recording,
   accessibility), to the signature. Without a certificate that was the hash
   of one build, so each update lost them. This update loses them one last
-  time. The certificate is self-signed: Gatekeeper still treats a copy
+  time, and macOS asks once more about the local network: it saves that one
+  by path and signing identifier, which was `a.out` before. Until somebody
+  answers Allow, amarit's units get "no route to host" there. The certificate is self-signed: Gatekeeper still treats a copy
   downloaded with a browser as from an unidentified developer. `go install`
   builds are not signed with it.
 - **An update no longer turns the running program into "prev" for macOS.**
