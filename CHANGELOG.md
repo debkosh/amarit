@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.18.4
+
+- **Descriptors from a `Handoff` hook stay open until the restart.** A program
+  that returned files it kept no other reference to could have them garbage
+  collected, and so closed, just before the exec: the new process then
+  started with a bad descriptor. The docs now say that each file must own its
+  descriptor.
 
 - **`amarit stamp` also sets up a program on the old module path.** It named
   only `github.com/debkosh/amarit`, and the linker ignores a name the build
