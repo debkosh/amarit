@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.18.2
 
 - **An update of the daemon no longer cuts running units off from the local
   network on macOS.** macOS remembers that permission by the binary's build
