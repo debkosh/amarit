@@ -86,7 +86,9 @@ directory on the machine that runs the program works too.
 4. Smoke-test the new file as a subprocess (`<bin> -version`).
 5. Write `attempt.json`. A process that finds itself on the old version with
    that file present holds and logs instead of looping.
-6. Rename the running binary to `.prev`, the new file into place. Single-flight.
+6. Copy the running binary to `prev`, rename the new file over it. Single-flight.
+   A copy, because macOS knows a running program by the file it was started
+   from: moved, it would ask for its permissions again under the name `prev`.
 7. Ask the program whether it can restart now; run its drain with a hard
    deadline that also cuts reads blocked on the far side.
 8. Exec in place with the same argv and environment. Registered descriptors

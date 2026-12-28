@@ -324,18 +324,49 @@ func (u *Updater) swap(ctx context.Context, d *Decision) error {
 		return fmt.Errorf("state: %w", err)
 	}
 
-	prev := u.prevPath()
-	_ = os.Remove(prev)
-	if err := os.Rename(u.exe, prev); err != nil {
-		_ = u.saveState(was)
-		return fmt.Errorf("swap: %w", err)
+	err = copyFile(u.exe, u.prevPath())
+	if err == nil {
+		err = os.Rename(tmp, u.exe)
 	}
-	if err := os.Rename(tmp, u.exe); err != nil {
-		_ = os.Rename(prev, u.exe)
+	if err != nil {
 		_ = u.saveState(was)
 		return fmt.Errorf("swap: %w", err)
 	}
 	return nil
+}
+
+// copyFile puts a copy of src at dst, whole or not at all. prev is a copy
+// because macOS knows a running program by the file it was started from:
+// moved, the program would ask for its permissions again under prev's name.
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	info, err := in.Stat()
+	if err != nil {
+		return err
+	}
+	out, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".new-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(out.Name())
+	_, err = io.Copy(out, in)
+	if err == nil {
+		err = out.Chmod(info.Mode())
+	}
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(out.Name(), dst)
 }
 
 // download streams the asset into dir as a file named prefix plus a random

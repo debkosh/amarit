@@ -146,6 +146,10 @@ func TestApplySwapsAndExecs(t *testing.T) {
 	if err != nil || !d.Update {
 		t.Fatalf("check: %v %+v", err, d)
 	}
+	was, err := os.Stat(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := u.Apply(context.Background(), d); err != nil {
 		t.Fatal(err)
 	}
@@ -157,6 +161,11 @@ func TestApplySwapsAndExecs(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(u.prevPath()); !strings.Contains(string(got), "v0.5.0") {
 		t.Fatal("the sidecar does not hold the old binary")
+	}
+	// macOS names a program by the file it was started from: were that file
+	// moved to prev, it would ask for its permissions again, as "prev".
+	if now, err := os.Stat(u.prevPath()); err != nil || os.SameFile(was, now) || now.Mode() != was.Mode() {
+		t.Fatalf("prev must be a copy with the same mode, not the running file: %v", err)
 	}
 	st := u.loadState()
 	if st.Attempt != "0.6.0" || st.From != "0.5.0" {
