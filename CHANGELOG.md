@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.18.3
+
+- **The macOS builds are signed with amarit's own certificate**, under the
+  identifier `io.github.debkosh.amarit`. macOS ties most permissions it saves
+  for amarit, and so for the programs it runs (folders, screen recording,
+  accessibility), to the signature. Without a certificate that was the hash
+  of one build, so each update lost them. This update loses them one last
+  time. The certificate is self-signed: Gatekeeper still treats a copy
+  downloaded with a browser as from an unidentified developer. `go install`
+  builds are not signed with it.
+- **An update no longer turns the running program into "prev" for macOS.**
+  The updater moved the running binary to `<bin>.amarit/prev`, and macOS
+  follows the file: the daemon and its units asked for permissions as "prev",
+  without the ones already given. `prev` is now a copy, and the new binary is
+  renamed over the old, which also leaves no moment without one. This holds
+  for every program that updates itself with amarit. The version you have
+  makes the swap to this one, so it applies from the update after it.
+
 ## v0.18.2
 
 - **An update of the daemon no longer cuts running units off from the local
