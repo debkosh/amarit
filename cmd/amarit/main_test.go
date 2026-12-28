@@ -48,8 +48,10 @@ func TestStampNamesTheLibraryVariables(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := os.ReadFile(out)
-	if !strings.Contains(string(got), "amarit.stampedProject=") || !strings.Contains(string(got), "amarit.stampedVersion=1.2.3") {
-		t.Fatalf("stamp printed %q", got)
+	for _, path := range []string{"github.com/debkosh/amarit", "github.com/sudiptadeb/amarit"} {
+		if !strings.Contains(string(got), "-X "+path+".stampedProject=") || !strings.Contains(string(got), "-X "+path+".stampedVersion=1.2.3") {
+			t.Fatalf("stamp left out %s: %q", path, got)
+		}
 	}
 }
 

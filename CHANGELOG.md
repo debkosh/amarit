@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`amarit stamp` also sets up a program on the old module path.** It named
+  only `github.com/debkosh/amarit`, and the linker ignores a name the build
+  doesn't have: a program whose go.mod still said `github.com/sudiptadeb/amarit`
+  was built without a word and had no update address.
+
 ## v0.18.3
 
 - **The macOS builds are signed with amarit's own certificate**, under the

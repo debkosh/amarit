@@ -210,8 +210,11 @@ func stamp(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("-X github.com/debkosh/amarit.stampedProject=%s -X github.com/debkosh/amarit.stampedVersion=%s\n",
-		base64.StdEncoding.EncodeToString(raw), strings.TrimPrefix(*version, "v"))
+	// The linker says nothing about a name the build doesn't have, so a program
+	// still on the old module path would ship with no update address.
+	project, v := base64.StdEncoding.EncodeToString(raw), strings.TrimPrefix(*version, "v")
+	fmt.Printf("-X github.com/debkosh/amarit.stampedProject=%[1]s -X github.com/debkosh/amarit.stampedVersion=%[2]s "+
+		"-X github.com/sudiptadeb/amarit.stampedProject=%[1]s -X github.com/sudiptadeb/amarit.stampedVersion=%[2]s\n", project, v)
 	return nil
 }
 
