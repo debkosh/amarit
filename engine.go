@@ -300,7 +300,10 @@ func (u *Updater) Apply(ctx context.Context, d *Decision) error {
 		}
 	}
 	log.Printf("amarit: %s %s -> %s, restarting", u.cfg.Project, strings.TrimPrefix(u.cfg.Version, "v"), d.Version)
-	return u.execFn(u.exe, u.argv, env)
+	err = u.execFn(u.exe, u.argv, env)
+	// Collected before the exec, a file nobody else holds closes its descriptor.
+	runtime.KeepAlive(files)
+	return err
 }
 
 // swap puts the decided version on disk: download, smoke test, record the

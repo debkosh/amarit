@@ -3,11 +3,14 @@
 package amarit
 
 import (
+	"context"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 func cloexec(t *testing.T, fd int) bool {
@@ -138,5 +141,41 @@ func TestListenTakesTheSocketHandedOver(t *testing.T) {
 	own.Close()
 	if len(listening()) != 1 {
 		t.Fatal("a socket the program opened itself is not amarit's to carry")
+	}
+}
+
+// A hook may return files nothing else refers to; collected before the exec,
+// they would close the descriptors the new process was promised.
+func TestHandedFilesStayOpenUntilTheExec(t *testing.T) {
+	exe := fakeBinary(t, t.TempDir(), "demo", "v0.5.0")
+	u := testUpdater(t, serve(t, manifestFor("0.6.0", "0.5.0", ""), assetBody), exe, "0.5.0")
+	var fd int
+	u.cfg.Handoff = func() []*os.File {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Close()
+		fd = int(r.Fd())
+		return []*os.File{r}
+	}
+	ran := false
+	u.execFn = func(string, []string, []string) error {
+		ran = true
+		for i := 0; i < 5; i++ {
+			runtime.GC()
+			time.Sleep(10 * time.Millisecond)
+		}
+		if _, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0); errno != 0 {
+			t.Errorf("the handed descriptor was closed before the exec: %v", errno)
+		}
+		return nil
+	}
+	d, err := u.Check(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Apply(context.Background(), d); err != nil || !ran {
+		t.Fatalf("apply: %v, exec ran: %v", err, ran)
 	}
 }

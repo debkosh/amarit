@@ -103,7 +103,10 @@ func Interval(d time.Duration) Option { return func(c *Config) { c.Interval = d 
 // unless its user says --no-auto-update or AMARIT_AUTO_UPDATE=0.
 func AutoUpdate(on bool) Option { return func(c *Config) { c.AutoUpdate = on } }
 
-// Handoff registers the descriptors the new process must inherit.
+// Handoff registers the descriptors the new process must inherit. amarit
+// keeps the returned files open until the restart. Each must own its
+// descriptor: os.NewFile(f.Fd(), name) shares f's, which closes as soon as f
+// is garbage collected. Return f itself, or a file on a dup of it.
 func Handoff(fn func() []*os.File) Option { return func(c *Config) { c.Handoff = fn } }
 
 // HandoffValues registers small named values the new process must know
